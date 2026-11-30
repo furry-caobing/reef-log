@@ -2,7 +2,7 @@
 
 一个用 **Rust + egui** 写的开源海缸记录 App，单文件 APK，无后端、无账号，数据只存在手机本地。
 
-> 起因是自己那口 60×45×45 的 JB 充水层厚沙缸，开缸时找不到一个能同时管「水质趋势 + 开缸计划 + 生物图鉴 + 疾病处理」的工具，就自己写了一个。
+> 起因是自己那口 60×45×45 的 JB 充水层厚沙缸，开缸时找不到一个能同时管「水质趋势 + 开缸计划 + 生物图鉴 + 疾病处理」的工具，就让AI DeepSeek-V4.1-Flash Max 写了一个。
 
 ![概览](docs/shot-overview.png)
 
@@ -157,4 +157,4 @@ Copyright (c) 2026 furry_caobing
 
 ## 鸣谢
 
-界面、数据与代码由 AI 辅助完成，需求、测试与迭代由 [@furry_caobing](https://github.com/) 提供。
+界面、数据与代码由 AI DeepSeek-V4.1-FlashvMax 完成，需求、测试与迭代由 [@furry_caobing](https://github.com/) 提供。
