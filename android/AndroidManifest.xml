@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.reeflab.yugang"
+    android:versionCode="6"
+    android:versionName="0.7.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <application
+        android:label="礁石日志"
+        android:icon="@mipmap/ic_launcher"
+        android:hasCode="true"
+        android:enableOnBackInvokedCallback="true"
+        android:hardwareAccelerated="true">
+        <activity
+            android:name="com.reeflab.yugang.MainActivity"
+            android:label="礁石日志"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode|density"
+            android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="yugang_app" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

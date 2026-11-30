@@ -1,0 +1,10 @@
+# 复制本文件为 .cargo/config.toml，把路径改成你自己的 NDK。
+# 真实文件 .cargo/config.toml 已被 .gitignore 排除（因为每个人路径不同）。
+
+[target.aarch64-linux-android]
+linker = "C:/Android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android34-clang.cmd"
+ar = "C:/Android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe"
+
+[target.armv7-linux-androideabi]
+linker = "C:/Android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/bin/armv7a-linux-androideabi34-clang.cmd"
+ar = "C:/Android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe"

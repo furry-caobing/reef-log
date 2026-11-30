@@ -1,0 +1,47 @@
+[package]
+name = "yugang_app"
+version = "0.1.0"
+edition = "2021"
+description = "Reef logbook for the JB deep-sand-bed tank"
+
+[lib]
+name = "yugang_app"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eframe = { version = "0.27", default-features = false, features = ["glow", "default_fonts", "persistence", "android-native-activity"] }
+egui = "0.27"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.5", features = ["native-activity"] }
+winit = "0.29"
+
+[profile.release]
+opt-level = "s"
+lto = false
+codegen-units = 16
+strip = true
+panic = "abort"
+
+[package.metadata.android]
+package = "com.reeflab.yugang"
+apk_name = "yugang"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "礁石日志"
+
+[package.metadata.android.application.activity]
+orientation = "portrait"
+[package.metadata.android.signing.release]
+path = "keystore.jks"
+keystore_password = "reeflab2026"
+key_alias = "yugang"
+key_password = "reeflab2026"

@@ -1,0 +1,26 @@
+# 构建产物
+/target
+/dist
+/build
+*.apk
+*.idsig
+
+# 签名密钥（绝对不要提交）
+keystore.jks
+*.jks
+*.keystore
+signing.local.ps1
+!signing.local.example.ps1
+
+# 字体是 OFL 协议，可以随源码分发
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.log
+
+# 本地编译配置（路径因人而异），只保留模板
+/.cargo/config.toml
+!/.cargo/config.toml.example
