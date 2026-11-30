@@ -157,4 +157,4 @@ Copyright (c) 2026 furry_caobing
 
 ## 鸣谢
 
-界面、数据与代码由 AI DeepSeek-V4.1-FlashvMax 完成，需求、测试与迭代由 [@furry_caobing](https://github.com/) 提供。
+界面、数据与代码由 AI DeepSeek-V4.1-Flash Max 完成，需求、测试与迭代由 [@furry_caobing](https://github.com/) 提供。
