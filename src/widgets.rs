@@ -224,3 +224,157 @@ pub fn hairline(ui: &mut Ui) {
         Stroke::new(1.0, LINE()),
     );
 }
+
+/// 输入行：安卓上点一下弹原生输入框（返回 true 表示要弹框），桌面内联编辑
+pub fn input_row(ui: &mut Ui, label: &str, val: &mut String, hint: &str, numeric: bool) -> bool {
+    let w = crate::theme::cw(ui);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(rect, egui::Rounding::same(12.0), CARD());
+    p.rect_stroke(rect, egui::Rounding::same(12.0), Stroke::new(1.0, LINE()));
+    p.text(Pos2::new(rect.left() + 12.0, rect.top() + 13.0), Align2::LEFT_CENTER, label, txt(9.5), MUTED());
+
+    #[cfg(target_os = "android")]
+    {
+        let resp = ui.interact(rect, ui.id().with(("inp", label)), Sense::click());
+        let shown = if val.is_empty() { hint } else { val.as_str() };
+        p.text(
+            Pos2::new(rect.left() + 12.0, rect.top() + 36.0),
+            Align2::LEFT_CENTER,
+            if numeric { shown } else { val.as_str() },
+            if numeric { num(15.0) } else { txt(12.5) },
+            if val.is_empty() { MUTED() } else { TEXT() },
+        );
+        p.text(Pos2::new(rect.right() - 14.0, rect.center().y), Align2::RIGHT_CENTER, "✎", txt(13.0), MUTED());
+        ui.add_space(6.0);
+        resp.clicked()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let mut child = ui.child_ui(
+            Rect::from_min_max(
+                Pos2::new(rect.left() + 12.0, rect.top() + 22.0),
+                Pos2::new(rect.right() - 8.0, rect.bottom() - 5.0),
+            ),
+            egui::Layout::top_down(egui::Align::LEFT),
+        );
+        child.add(
+            egui::TextEdit::singleline(val)
+                .font(egui::FontId::proportional(12.5))
+                .desired_width(f32::INFINITY)
+                .hint_text(hint)
+                .frame(false),
+        );
+        ui.add_space(6.0);
+        false
+    }
+}
+/// 无拖动数值行：条只做展示，靠 − / + 调整。这样任何位置都能上下滑页面。
+pub fn level_row(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut f32,
+    min: f32,
+    max: f32,
+    color: Color32,
+    fmt: impl Fn(f32) -> String,
+) -> bool {
+    let w = crate::theme::cw(ui);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 48.0), Sense::hover());
+    let p = ui.painter().clone();
+    p.text(Pos2::new(rect.left() + 2.0, rect.top() + 13.0), Align2::LEFT_CENTER, label, txt(11.5), DIM());
+    p.text(Pos2::new(rect.right() - 76.0, rect.top() + 13.0), Align2::RIGHT_CENTER, fmt(*v), num(13.0), TEXT());
+
+    let track = Rect::from_min_size(
+        Pos2::new(rect.left() + 2.0, rect.top() + 28.0),
+        Vec2::new(rect.width() - 76.0, 6.0),
+    );
+    p.rect_filled(track, egui::Rounding::same(3.0), TRACK());
+    let t = ((*v - min) / (max - min)).clamp(0.0, 1.0);
+    if t > 0.001 {
+        p.rect_filled(
+            Rect::from_min_max(track.min, Pos2::new(track.left() + track.width() * t, track.max.y)),
+            egui::Rounding::same(3.0),
+            color,
+        );
+    }
+
+    let minus = Rect::from_min_size(Pos2::new(rect.right() - 70.0, rect.top() + 6.0), Vec2::new(32.0, 32.0));
+    let plus = Rect::from_min_size(Pos2::new(rect.right() - 34.0, rect.top() + 6.0), Vec2::new(32.0, 32.0));
+    let rm = ui.interact(minus, ui.id().with((label, "lm")), Sense::click());
+    let rp = ui.interact(plus, ui.id().with((label, "lp")), Sense::click());
+    p.text(minus.center(), Align2::CENTER_CENTER, "−", txt(16.0), if rm.hovered() { CYAN() } else { MUTED() });
+    p.text(plus.center(), Align2::CENTER_CENTER, "+", txt(16.0), if rp.hovered() { CYAN() } else { MUTED() });
+    ui.add_space(4.0);
+
+    let step = ((max - min) / 20.0).max(0.01);
+    let mut changed = false;
+    if rm.clicked() {
+        *v = (*v - step).max(min);
+        changed = true;
+    }
+    if rp.clicked() {
+        *v = (*v + step).min(max);
+        changed = true;
+    }
+    changed
+}
+/// 滑块 + 数字：滑轨可拖（细调），右侧数值点一下弹输入框
+pub fn slider_row(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    color: Color32,
+    fmt: impl Fn(f32) -> String,
+) -> (bool, bool) {
+    let w = crate::theme::cw(ui);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
+    let p = ui.painter().clone();
+    p.text(Pos2::new(rect.left() + 2.0, rect.top() + 14.0), Align2::LEFT_CENTER, label, txt(11.5), DIM());
+
+    let val_rect = Rect::from_min_size(Pos2::new(rect.right() - 86.0, rect.top() + 2.0), Vec2::new(84.0, 26.0));
+    let vr = ui.interact(val_rect, ui.id().with((label, "sv")), Sense::click());
+    p.text(
+        val_rect.center(),
+        Align2::CENTER_CENTER,
+        fmt(*v),
+        num(13.5),
+        if vr.hovered() { CYAN() } else { TEXT() },
+    );
+
+    let track = Rect::from_min_size(Pos2::new(rect.left() + 2.0, rect.top() + 34.0), Vec2::new(rect.width() - 92.0, 16.0));
+    let ty = track.center().y;
+    p.rect_filled(
+        Rect::from_min_max(Pos2::new(track.left(), ty - 3.0), Pos2::new(track.right(), ty + 3.0)),
+        egui::Rounding::same(3.0),
+        TRACK(),
+    );
+    let t = ((*v - min) / (max - min)).clamp(0.0, 1.0);
+    let hx = track.left() + track.width() * t;
+    p.rect_filled(
+        Rect::from_min_max(Pos2::new(track.left(), ty - 3.0), Pos2::new(hx, ty + 3.0)),
+        egui::Rounding::same(3.0),
+        color,
+    );
+    p.circle_filled(Pos2::new(hx, ty), 7.0, color);
+    p.circle_filled(Pos2::new(hx, ty), 3.0, BG0());
+
+    let tr = ui.interact(track, ui.id().with((label, "st")), Sense::click_and_drag());
+    let mut changed = false;
+    if tr.dragged() || tr.clicked() {
+        if let Some(pos) = ui.ctx().pointer_interact_pos() {
+            let nt = ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            let raw = min + (max - min) * nt;
+            let nv = ((raw / step).round() * step).clamp(min, max);
+            if (nv - *v).abs() > step * 0.1 {
+                *v = nv;
+                changed = true;
+            }
+        }
+    }
+    ui.add_space(2.0);
+    (changed, vr.clicked())
+}

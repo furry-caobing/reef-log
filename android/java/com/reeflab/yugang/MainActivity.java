@@ -1,27 +1,38 @@
 package com.reeflab.yugang;
 
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NativeActivity;
+import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 /**
- * 只做一件事：把系统的返回手势/返回键转交给 Rust。
- * 不接管的话，NativeActivity 会直接 finish，App 就退出了。
+ * 只做三件事：
+ *   1. 把系统返回交给 Rust
+ *   2. 提供一个原生输入对话框（winit 的安卓后端没有软键盘支持，egui 的输入框收不到输入法）
+ *   3. 把对话框结果回传给 Rust
  */
 public class MainActivity extends NativeActivity {
-    // 关键：NativeActivity 自己是用 dlopen 加载 .so 的，没有注册进 ClassLoader，
-    // 导致 native 方法解析不到符号（UnsatisfiedLinkError）。这里显式再 load 一次。
     static {
         System.loadLibrary("yugang_app");
     }
 
+    private static MainActivity inst;
     private OnBackInvokedCallback backCb;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        inst = this;
         if (Build.VERSION.SDK_INT >= 33) {
             backCb = new OnBackInvokedCallback() {
                 @Override
@@ -35,19 +46,80 @@ public class MainActivity extends NativeActivity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (inst == this) inst = null;
+        super.onDestroy();
+    }
+
+    @Override
     public void onBackPressed() {
-        // Android 12 及以下走这里
         forwardBack();
     }
 
-    /** 任何异常都不能让 App 崩，最坏情况退回系统默认行为 */
     private void forwardBack() {
         try {
             nativeBack();
         } catch (Throwable t) {
-            // 忽略：交给系统处理
+            // 忽略
         }
     }
 
+    /** Rust 调用：弹出一个原生输入框 */
+    public static void showInput(final int id, final String title,
+                                 final String initial, final boolean numeric) {
+        final MainActivity a = inst;
+        if (a == null) return;
+        a.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final EditText et = new EditText(a);
+                    et.setText(initial == null ? "" : initial);
+                    et.setSelection(et.getText().length());
+                    et.setSingleLine(false);
+                    et.setTextColor(0xFF111111);
+                    et.setHintTextColor(0xFF888888);
+                    et.setBackgroundColor(0xFFFFFFFF);
+                    et.setInputType(numeric
+                            ? (InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL)
+                            : InputType.TYPE_CLASS_TEXT);
+
+                    FrameLayout wrap = new FrameLayout(a);
+                    int pad = (int) (16 * a.getResources().getDisplayMetrics().density);
+                    wrap.setPadding(pad, pad / 2, pad, 0);
+                    wrap.addView(et, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                    wrap.setBackgroundColor(0xFFFFFFFF);
+                    wrap.setFocusable(true);
+                    wrap.setFocusableInTouchMode(true);
+
+                    AlertDialog.Builder b = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+                    if (title != null && title.length() > 0) b.setTitle(title);
+                    b.setView(wrap);
+                    b.setPositiveButton("确定", new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int w) {
+                            try {
+                                nativeTextResult(id, et.getText().toString());
+                            } catch (Throwable t) { }
+                        }
+                    });
+                    b.setNegativeButton("取消", null);
+                    AlertDialog dlg = b.create();
+                    dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+                    dlg.show();
+                    et.requestFocus();
+                    InputMethodManager imm = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT);
+                } catch (Throwable t) {
+                    // 任何异常都不能让 App 崩
+                }
+            }
+        });
+    }
+
     private native void nativeBack();
+
+    private static native void nativeTextResult(int id, String text);
 }

@@ -11,20 +11,16 @@ $ksPath = ""
 $ksPass = ""
 $keyAlias = "yugang"
 $keyPass = ""
-$cands = @("$dir\signing.local.ps1", "$env:USERPROFILE\.reeflog\signing.local.ps1")
-foreach ($cand in $cands) {
-    if (Test-Path $cand) { . $cand; break }
-}
-if ($ksPass -eq "" -or $ksPath -eq "") {
-    Write-Host "缺少签名配置。" -ForegroundColor Red
-    Write-Host "请把 signing.local.example.ps1 复制为 signing.local.ps1 并填好 keystore 密码。" -ForegroundColor Yellow
-    exit 1
-}
+. "$env:USERPROFILE\.reeflog\signing.local.ps1"
+
+$abi  = if ($env:REEF_ABI)    { $env:REEF_ABI }    else { "arm64-v8a" }
+$tgt  = if ($env:REEF_TARGET) { $env:REEF_TARGET } else { "aarch64-linux-android" }
+$name = if ($env:REEF_OUT)    { $env:REEF_OUT }    else { "ReefLog-arm64.apk" }
 $out = "$dir\dist"
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 # 清掉一切旧产物（根目录 + dist），避免旧包混进来
-Get-ChildItem $dir -Filter *.apk -File -ErrorAction SilentlyContinue | Remove-Item -Force
+Get-ChildItem $dir -Filter $name -File -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem $dir -Filter *.idsig -File -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem $out -Filter *.apk -File -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem $out -Filter *.idsig -File -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -49,7 +45,7 @@ print('icons ok')
 & $py -c @"
 import zipfile, shutil
 base = r'$out\base.apk'
-so = r'$dir\target\aarch64-linux-android\release\libyugang_app.so'
+so = r'$dir\target\$tgt\release\libyugang_app.so'
 tmp = r'$out\withlib.apk'
 shutil.copyfile(base, tmp)
 dex = r'F:\NOT GAME\programming\project\VS Code\Rust\yugang_app\android\classes.dex'
@@ -57,17 +53,21 @@ import os as _os
 with zipfile.ZipFile(tmp, 'a', zipfile.ZIP_DEFLATED) as z:
     if _os.path.exists(dex):
         z.write(dex, 'classes.dex')
-    z.write(so, 'lib/arm64-v8a/libyugang_app.so')
+    z.write(so, 'lib/' + '$abi' + '/libyugang_app.so')
 print('so added')
 "@
 
-# 4) 对齐 + 签名（关掉 v4，不再产生 .idsig）
-$null
-& "$bt\apksigner.bat" sign `
-    --ks $ksPath --ks-pass "pass:$ksPass" --key-pass "pass:$keyPass" --ks-key-alias $keyAlias `
-    `
-    --out "$dir\ReefLog-arm64.apk" "$out\withlib.apk"
-
-Get-Item "$dir\ReefLog-arm64.apk" | Select-Object Name, Length | Format-List
-Remove-Item "$out\base.apk","$out\withlib.apk","$out\aligned.apk","$out\compiled.zip" -Force -ErrorAction SilentlyContinue
+# 4) 签名
+$sa = @(
+    "sign",
+    "--ks", "$env:USERPROFILE\.reeflog\keystore.jks",
+    "--ks-pass", "pass:$ksPass",
+    "--key-pass", "pass:$keyPass",
+    "--ks-key-alias", "$keyAlias",
+    "--out", "$dir\$name",
+    "$out\withlib.apk"
+)
+& "$bt\apksigner.bat" $sa
+Get-Item "$dir\$name" | Select-Object Name, Length | Format-List
 Get-ChildItem $dir -Filter *.idsig -File -ErrorAction SilentlyContinue | Remove-Item -Force
+Remove-Item "$out\base.apk","$out\withlib.apk","$out\aligned.apk","$out\compiled.zip" -Force -ErrorAction SilentlyContinue

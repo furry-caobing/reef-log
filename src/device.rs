@@ -118,25 +118,32 @@ impl App {
                 4 => AMBER(),
                 _ => GREEN(),
             };
-            if slider(ui, CH_NAMES[i], &mut v, 0.0, 100.0, col, |x| format!("{:.0}", x)) {
+            let (ch_changed, ch_tap) = slider_row(ui, CH_NAMES[i], &mut v, 0.0, 100.0, 1.0, col, |x| format!("{:.0}", x));
+            if ch_tap {
+                self.ask(crate::app::Target::Chan(i), CH_NAMES[i], &format!("{:.0}", v), true);
+            }
+            if ch_changed {
                 light.ch[i] = v as u8;
             }
         }
 
         ui.add_space(8.0);
         let mut on = light.on_h;
-        if slider(ui, "开灯", &mut on, 8.0, 18.0, CYAN(), |x| hm(x)) {
+        let (ch1, tp1) = slider_row(ui, "开灯", &mut on, 8.0, 18.0, 0.25, CYAN(), |x| hm(x));
+        if ch1 {
             light.on_h = on;
             if light.off_h <= light.on_h + 3.0 {
                 light.off_h = light.on_h + 3.0;
             }
         }
         let mut off = light.off_h;
-        if slider(ui, "关灯", &mut off, 15.0, 26.0, CYAN(), |x| hm(x)) {
+        let (ch1, tp1) = slider_row(ui, "关灯", &mut off, 15.0, 26.0, 0.25, CYAN(), |x| hm(x));
+        if ch1 {
             light.off_h = off.max(light.on_h + 3.0);
         }
         let mut ramp = light.ramp as f32;
-        if slider(ui, "渐亮/渐暗", &mut ramp, 0.0, 180.0, CYAN(), |x| format!("{:.0} 分", x)) {
+        let (ch1, tp1) = slider_row(ui, "渐亮/渐暗", &mut ramp, 0.0, 180.0, 1.0, CYAN(), |x| format!("{:.0} 分", x));
+        if ch1 {
             light.ramp = ramp as u32;
         }
 
@@ -214,11 +221,13 @@ impl App {
         });
         ui.add_space(6.0);
         let mut sp = wave.speed as f32;
-        if slider(ui, "功率", &mut sp, 10.0, 100.0, CYAN(), |x| format!("{:.0}%", x)) {
+        let (ch1, tp1) = slider_row(ui, "功率", &mut sp, 10.0, 100.0, 1.0, CYAN(), |x| format!("{:.0}%", x));
+        if ch1 {
             wave.speed = sp as u8;
         }
         let mut per = wave.period as f32;
-        if slider(ui, "脉冲周期", &mut per, 2.0, 20.0, CYAN(), |x| format!("{:.0} 秒", x)) {
+        let (ch1, tp1) = slider_row(ui, "脉冲周期", &mut per, 2.0, 20.0, 1.0, CYAN(), |x| format!("{:.0} 秒", x));
+        if ch1 {
             wave.period = per as u32;
         }
 

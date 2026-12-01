@@ -57,6 +57,19 @@ pub enum View {
     Theme,
 }
 
+#[derive(Clone, PartialEq)]
+pub enum Target {
+    Param(&'static str),
+    Tank(usize),
+    DevName(usize),
+    DevField(usize, usize),
+    DevNote(usize),
+    Note,
+    Search,
+    Chan(usize),
+    CalcField(String),
+}
+
 pub struct App {
     pub store: Store,
     pub tab: Tab,
@@ -104,6 +117,7 @@ pub struct App {
     pub flash_t: Option<f64>,
     pub back_dir: bool,
     pub prev: Option<(Tab, View)>,
+    pub pending: Option<(i32, Target)>,
 }
 
 impl App {
@@ -157,6 +171,7 @@ impl App {
             flash_t: None,
             back_dir: false,
             prev: None,
+            pending: None,
         }
         .with_phase(t);
 
@@ -285,6 +300,7 @@ impl App {
 
     // ---------------------------------------------------------------
     pub fn ui(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.drain_input();
         if ctx.input(|i| i.viewport().close_requested()) {
             if !self.hist.is_empty() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -396,6 +412,10 @@ impl App {
                 }
 
             });
+        if let Some(l) = crate::calc::take_tap() {
+            let init = crate::calc::field_of(&self.calc, &l);
+            self.ask(Target::CalcField(l.clone()), &l, &init, true);
+        }
         self.nav_overlay(ctx);
     }
 
@@ -926,7 +946,7 @@ impl App {
         section(ui, "关于", None);
         let (rect, _) = shell(ui, 96.0, Sense::hover(), CARD(), LINE(), 14.0);
         let p = ui.painter().clone();
-        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, "礁石日志 v0.10.0", txt(11.5), TEXT());
+        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, "礁石日志 v1.0.0", txt(11.5), TEXT());
         let body = "为 60×45×45 JB 充水层厚沙缸定制。参数范围、阶段光照、生物图鉴与疾病处理均内置，数据只存在本机。";
         let g = wrap(&p, body, txt(10.0), MUTED(), rect.width() - 28.0);
         p.galley(Pos2::new(rect.left() + 14.0, rect.top() + 36.0), g, MUTED());
@@ -997,33 +1017,35 @@ impl App {
         );
         }
         section(ui, "基本参数", None);
-        let fields: [(&str, &mut String, &str); 7] = [
-            ("名称", &mut self.form_name, "主缸 · JB 厚沙"),
-            ("长 cm", &mut self.form_len, "60"),
-            ("宽 cm", &mut self.form_wid, "45"),
-            ("高 cm", &mut self.form_hei, "45"),
-            ("沙层 cm", &mut self.form_sand, "15.5"),
-            ("水体 L", &mut self.form_vol, "90"),
-            ("开缸日期", &mut self.form_date, "2026-12-01"),
-        ];
-        for (label, val, hint) in fields {
-            let (rect, _) = shell(ui, 54.0, Sense::hover(), CARD(), LINE(), 12.0);
-            let p = ui.painter().clone();
-            p.text(Pos2::new(rect.left() + 14.0, rect.top() + 14.0), Align2::LEFT_CENTER, label, txt(9.5), MUTED());
-            let mut child = ui.child_ui(
-                Rect::from_min_max(Pos2::new(rect.left() + 14.0, rect.top() + 22.0), Pos2::new(rect.right() - 12.0, rect.bottom() - 6.0)),
-                egui::Layout::top_down(egui::Align::LEFT),
-            );
-            child.add(
-                egui::TextEdit::singleline(val)
-                    .font(egui::FontId::proportional(12.5))
-                    .desired_width(f32::INFINITY)
-                    .hint_text(hint)
-                    .frame(false),
-            );
-            ui.add_space(6.0);
+        let v = self.form_name.clone();
+        if input_row(ui, "名称", &mut self.form_name, "主缸 · JB 厚沙", false) {
+            self.ask(Target::Tank(0), "鱼缸名称", &v, false);
         }
-        ui.add_space(6.0);
+        let v = self.form_len.clone();
+        if input_row(ui, "长 cm", &mut self.form_len, "60", true) {
+            self.ask(Target::Tank(1), "长 cm", &v, true);
+        }
+        let v = self.form_wid.clone();
+        if input_row(ui, "宽 cm", &mut self.form_wid, "45", true) {
+            self.ask(Target::Tank(2), "宽 cm", &v, true);
+        }
+        let v = self.form_hei.clone();
+        if input_row(ui, "高 cm", &mut self.form_hei, "45", true) {
+            self.ask(Target::Tank(3), "高 cm", &v, true);
+        }
+        let v = self.form_sand.clone();
+        if input_row(ui, "沙层 cm", &mut self.form_sand, "15.5", true) {
+            self.ask(Target::Tank(4), "沙层厚度 cm", &v, true);
+        }
+        let v = self.form_vol.clone();
+        if input_row(ui, "水体 L", &mut self.form_vol, "90", true) {
+            self.ask(Target::Tank(5), "水体 L", &v, true);
+        }
+        let v = self.form_date.clone();
+        if input_row(ui, "开缸日期", &mut self.form_date, "2026-12-01", false) {
+            self.ask(Target::Tank(6), "开缸日期 YYYY-MM-DD", &v, false);
+        }
+        ui.add_space(8.0);
         if button(ui, if idx == usize::MAX { "创建" } else { "保存修改" }, CYAN(), 44.0) {
             let len: f32 = self.form_len.parse().unwrap_or(60.0);
             let wid: f32 = self.form_wid.parse().unwrap_or(45.0);
@@ -1069,168 +1091,90 @@ impl App {
             }
         }
     }
-}
 
-fn note_line(ui: &mut egui::Ui, s: &str) {
-    let w = crate::theme::cw(ui);
-    let g = wrap(ui.painter(), s, txt(10.0), MUTED(), w - 8.0);
-    let h = g.size().y + 6.0;
-    let (r, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
-    ui.painter().galley(Pos2::new(r.left(), r.top() + 2.0), g, MUTED());
-}
-
-fn phase_tasks(p: Phase) -> &'static [&'static str] {
-    match p {
-        Phase::A => &[
-            "每天测氨与亚硝酸盐，不换水不喂食",
-            "加 1–2 块老活石引种，硝化菌每 3 天补一次",
-            "灯 3–4 小时、20% 左右，只为长菌膜",
-        ],
-        Phase::B => &[
-            "氨与亚硝酸盐双零后，下清洁队",
-            "开始每天一次少量喂食，1 分钟内吃完",
-            "首次测 KH 与钙，记录基线",
-        ],
-        Phase::C => &[
-            "软珊瑚入缸：缸底低光 3 天再上石",
-            "主缸放第一丛红藻，W13 起上外挂藻盒",
-            "固定每周换水 10–15%",
-        ],
-        Phase::D => &[
-            "光照上调一档，之后盯 3 天藻类反应",
-            "每周单独喂一次 LPS，关泵 10 分钟",
-            "每两周测一次镁，低于 1250 再补",
-        ],
-        Phase::E => &[
-            "只在 NO₃<5、PO₄<0.03 时才继续加光",
-            "藻盒每 1–2 周收割一半",
-            "准备试 SPS，先 quarantine 再入缸",
-        ],
-    }
-}
-
-fn draw_mini_param(ui: &mut Ui, r: Rect, hover: bool, key: &str, v: Option<f32>) {
-    let p = ui.painter();
-    let d = crate::params::by_key(key).unwrap();
-    let status = v.map(|x| d.status(x)).unwrap_or(Status::None);
-    p.rect_filled(r, egui::Rounding::same(14.0), if hover { CARD2() } else { CARD() });
-    p.rect_stroke(r, egui::Rounding::same(14.0), Stroke::new(1.0, if hover { LINE2() } else { LINE() }));
-    p.text(Pos2::new(r.left() + 13.0, r.top() + 15.0), Align2::LEFT_CENTER, d.name, txt(10.5), DIM());
-    p.circle_filled(Pos2::new(r.right() - 13.0, r.top() + 15.0), 3.0, status.color());
-    match v {
-        Some(x) => {
-            p.text(Pos2::new(r.left() + 13.0, r.top() + 40.0), Align2::LEFT_CENTER, d.fmt(x), num_b(19.0), TEXT());
-            let w = p.layout_no_wrap(d.fmt(x), num_b(19.0), TEXT()).size().x;
-            p.text(Pos2::new(r.left() + 17.0 + w, r.top() + 44.0), Align2::LEFT_CENTER, d.unit, txt(8.5), MUTED());
-        }
-        None => {
-            p.text(Pos2::new(r.left() + 13.0, r.top() + 40.0), Align2::LEFT_CENTER, "--", num_b(19.0), MUTED());
+    fn apply_input(&mut self, t: Target, s: String) {
+        match t {
+            Target::Param(k) => {
+                if let Ok(v) = s.trim().replace(',', ".").parse::<f32>() {
+                    self.record(k, v);
+                    if self.edit_key == k {
+                        self.edit_text = s.clone();
+                    }
+                }
+            }
+            Target::Tank(i) => match i {
+                0 => self.form_name = s,
+                1 => self.form_len = s,
+                2 => self.form_wid = s,
+                3 => self.form_hei = s,
+                4 => self.form_sand = s,
+                5 => self.form_vol = s,
+                _ => self.form_date = s,
+            },
+            Target::DevName(i) => {
+                if let Some(d) = self.store.tank_mut().devices.get_mut(i) {
+                    d.name = s;
+                }
+            }
+            Target::DevField(i, f) => {
+                if let Some(d) = self.store.tank_mut().devices.get_mut(i) {
+                    if let Some(x) = d.fields.get_mut(f) {
+                        x.1 = s;
+                    }
+                }
+            }
+            Target::DevNote(i) => {
+                if let Some(d) = self.store.tank_mut().devices.get_mut(i) {
+                    d.note = s;
+                }
+            }
+            Target::Chan(i) => {
+                if let Ok(v) = s.trim().parse::<f32>() {
+                    self.store.tank_mut().light.ch[i.min(5)] = v.clamp(0.0, 100.0) as u8;
+                }
+            }
+            Target::CalcField(l) => crate::calc::set_field(&mut self.calc, &l, s),
+            Target::Note => self.note_buf = s,
+            Target::Search => self.life_q = s,
         }
     }
-    let spec = BarSpec {
-        value: v.unwrap_or(d.hard_lo),
-        lo: d.lo,
-        hi: d.hi,
-        hard_lo: d.hard_lo,
-        hard_hi: d.hard_hi,
-        color: status.color(),
-    };
-    let mut child = ui.child_ui(Rect::from_min_size(Pos2::new(r.left(), r.bottom() - 20.0), Vec2::new(r.width(), 14.0)), egui::Layout::top_down(egui::Align::LEFT));
-    draw_bar(&mut child, &spec, v.unwrap_or(d.hard_lo), 12.0);
-}
-
-fn tasks_for(sys: Sys, stage: Stage, phase: Phase) -> &'static [&'static str] {
-    if sys == Sys::Quarantine {
-        return &[
-            "每天测氨与亚硝酸盐，直到双零",
-            "观察白点、擦身、呼吸频率，记进日记",
-            "先不下药，等症状明确再处理",
-        ];
-    }
-    if sys == Sys::Frag {
-        return &[
-            "强光强流，每 2 天测一次 KH",
-            "每周换水 20%，保持钙镁稳定",
-            "剪口愈合前不要挪动断枝",
-        ];
-    }
-    if stage == Stage::Running {
-        return &[
-            "每周换水 10–15%，每天补淡水",
-            "每周测 KH 与 NO₃，记进日记",
-            "藻盒每 1–2 周收割一半",
-        ];
-    }
-    phase_tasks(phase)
 }
 
 pub fn current_step(t: &Tank) -> usize {
     let w = t.week();
     let d = t.day();
     match t.sys {
-        Sys::Jb => {
-            if t.stage == Stage::Running {
-                0
-            } else {
-                match w {
-                    0..=2 => 0,
-                    3..=4 => 1,
-                    5..=6 => 2,
-                    7..=8 => 3,
-                    9..=15 => 4,
-                    _ => 5,
-                }
-            }
-        }
-        Sys::Dsb => {
-            if t.stage == Stage::Running {
-                0
-            } else {
-                match w {
-                    0..=2 => 0,
-                    3..=4 => 1,
-                    5..=6 => 2,
-                    7..=8 => 3,
-                    9..=15 => 4,
-                    _ => 5,
-                }
+        Sys::Jb | Sys::Dsb => {
+            if t.stage == Stage::Running { 0 } else {
+                match w { 0..=2 => 0, 3..=4 => 1, 5..=6 => 2, 7..=8 => 3, 9..=15 => 4, _ => 5 }
             }
         }
         Sys::Berlin => {
-            if t.stage == Stage::Running {
-                0
-            } else {
-                match w {
-                    0..=3 => 0,
-                    4..=5 => 1,
-                    6..=7 => 2,
-                    8..=12 => 3,
-                    _ => 4,
-                }
+            if t.stage == Stage::Running { 0 } else {
+                match w { 0..=3 => 0, 4..=5 => 1, 6..=7 => 2, 8..=12 => 3, _ => 4 }
             }
         }
-        Sys::Quarantine => match d {
-            0 => 0,
-            1..=7 => 1,
-            _ => 2,
-        },
-        Sys::Frag => {
-            if w <= 1 {
-                0
-            } else {
-                1
-            }
-        }
+        Sys::Quarantine => match d { 0 => 0, 1..=7 => 1, _ => 2 },
+        Sys::Frag => if w <= 1 { 0 } else { 1 },
     }
 }
+
 impl App {
-    pub fn tank_view(&self) -> Tank {
-        let mut t = self.store.tank().clone();
-        if let Some(d) = &self.view_date {
-            t.logs.retain(|e| e.date.as_str() <= d.as_str());
-            t.notes.retain(|n| n.date.as_str() <= d.as_str());
+    pub fn back(&mut self, ctx: &egui::Context) {
+        if let Some((t, v)) = self.hist.pop() {
+            self.back_dir = true;
+            self.tab = t;
+            self.view = v;
+            self.t0 = ctx.input(|i| i.time);
+            ctx.request_repaint();
         }
-        t
+    }
+
+    fn push_hist(&mut self) {
+        self.hist.push((self.tab, self.view.clone()));
+        if self.hist.len() > 40 {
+            self.hist.remove(0);
+        }
     }
 
     fn view_key(&self) -> u64 {
@@ -1253,134 +1197,61 @@ impl App {
         }
         h.finish()
     }
+
+    pub fn tank_view(&self) -> Tank {
+        let mut t = self.store.tank().clone();
+        if let Some(d) = &self.view_date {
+            t.logs.retain(|e| e.date.as_str() <= d.as_str());
+            t.notes.retain(|n| n.date.as_str() <= d.as_str());
+        }
+        t
+    }
 }
+
+fn note_line(ui: &mut egui::Ui, s: &str) {
+    let w = crate::theme::cw(ui);
+    let g = wrap(ui.painter(), s, txt(10.0), MUTED(), w - 8.0);
+    let h = g.size().y + 6.0;
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+    ui.painter().galley(Pos2::new(r.left(), r.top() + 2.0), g, MUTED());
+}
+
+fn draw_mini_param(ui: &mut Ui, r: Rect, hover: bool, key: &str, v: Option<f32>) {
+    let d = match crate::params::by_key(key) { Some(d) => d, None => return };
+    let st = v.map(|x| d.status(x)).unwrap_or(crate::params::Status::None);
+    let p = ui.painter();
+    p.rect_filled(r, egui::Rounding::same(14.0), if hover { CARD2() } else { CARD() });
+    p.rect_stroke(r, egui::Rounding::same(14.0), Stroke::new(1.0, if hover { LINE2() } else { LINE() }));
+    p.text(Pos2::new(r.left() + 13.0, r.top() + 15.0), Align2::LEFT_CENTER, d.name, txt(10.5), DIM());
+    p.circle_filled(Pos2::new(r.right() - 13.0, r.top() + 15.0), 3.0, st.color());
+    match v {
+        Some(x) => {
+            p.text(Pos2::new(r.left() + 13.0, r.top() + 40.0), Align2::LEFT_CENTER, d.fmt(x), num_b(19.0), TEXT());
+            let wv = p.layout_no_wrap(d.fmt(x), num_b(19.0), TEXT()).size().x;
+            p.text(Pos2::new(r.left() + 17.0 + wv, r.top() + 44.0), Align2::LEFT_CENTER, d.unit, txt(8.5), MUTED());
+        }
+        None => {
+            p.text(Pos2::new(r.left() + 13.0, r.top() + 40.0), Align2::LEFT_CENTER, "--", num_b(19.0), MUTED());
+        }
+    }
+}
+
 impl App {
-    pub fn back(&mut self, ctx: &egui::Context) {
-        if let Some((t, v)) = self.hist.pop() {
-            self.back_dir = true;
-            self.tab = t;
-            self.view = v;
-            self.t0 = ctx.input(|i| i.time);
-            ctx.request_repaint();
-        }
+    pub fn ask(&mut self, t: Target, title: &str, initial: &str, numeric: bool) {
+        let id = crate::android_input::ask(title, initial, numeric);
+        self.pending = Some((id, t));
     }
 
-    fn push_hist(&mut self) {
-        self.hist.push((self.tab, self.view.clone()));
-        if self.hist.len() > 40 {
-            self.hist.remove(0);
-        }
-    }
-
-    fn swipe(&mut self, ctx: &egui::Context) {
-        let (pressed, down, released, delta, pos, w) = ctx.input(|i| {
-            (
-                i.pointer.any_pressed(),
-                i.pointer.any_down(),
-                i.pointer.any_released(),
-                i.pointer.delta(),
-                i.pointer.interact_pos(),
-                i.screen_rect().width(),
-            )
-        });
-        if pressed {
-            self.sw_x = 0.0;
-            self.sw_y = 0.0;
-            self.sw_start = pos;
-            self.sw_side = match pos {
-                Some(p) if p.x < 96.0 => 1,
-                Some(p) if p.x > w - 96.0 => 2,
-                _ => 0,
-            };
-        }
-        if down && self.sw_side != 0 {
-            self.sw_x += delta.x;
-            self.sw_y += delta.y;
-        }
-        if released {
-            if self.sw_side != 0 {
-                let prog = if self.sw_side == 1 { self.sw_x } else { -self.sw_x };
-                if prog > 72.0 && self.sw_y.abs() < 130.0 && !self.glass_drag {
-                    self.back(ctx);
+    fn drain_input(&mut self) {
+        while let Some((id, text)) = crate::android_input::take_result() {
+            let t = match self.pending.take() {
+                Some((pid, t)) if pid == id => t,
+                other => {
+                    if let Some(x) = other { self.pending = Some(x); }
+                    continue;
                 }
-            }
-            self.sw_side = 0;
-            self.sw_x = 0.0;
-            self.sw_y = 0.0;
-            self.sw_start = None;
+            };
+            self.apply_input(t, text);
         }
-    }
-
-    /// 系统返回被拦截时，补一个"划过去"的箭头反馈
-    fn back_flash(&self, ctx: &egui::Context) {
-        let t = match self.flash_t {
-            Some(t) => (ctx.input(|i| i.time) - t) as f32,
-            None => return,
-        };
-        if t > 0.42 {
-            return;
-        }
-        ctx.request_repaint();
-        let k = 1.0 - t / 0.42;
-        let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("swipe_arrow"));
-        let p = ctx.layer_painter(layer);
-        let r = ctx.screen_rect();
-        let cy = r.center().y;
-        let cx = r.left() + 30.0 + 34.0 * (1.0 - k);
-        p.circle_filled(
-            egui::Pos2::new(cx, cy),
-            20.0,
-            crate::theme::set_alpha(crate::theme::CYAN(), k * 0.5),
-        );
-        let s = egui::Vec2::new(9.0, 9.0);
-        p.add(egui::Shape::convex_polygon(
-            vec![
-                egui::Pos2::new(cx + s.x, cy),
-                egui::Pos2::new(cx - s.x * 0.55, cy - s.y),
-                egui::Pos2::new(cx - s.x * 0.55, cy + s.y),
-            ],
-            crate::theme::set_alpha(crate::theme::TEXT(), k),
-            egui::Stroke::NONE,
-        ));
-    }
-
-    /// 拖拽时画一个返回箭头，跟手；往回拉会消失
-    fn swipe_arrow(&self, ctx: &egui::Context) {
-        self.back_flash(ctx);
-        if self.sw_side == 0 || self.sw_start.is_none() {
-            return;
-        }
-        let prog = if self.sw_side == 1 { self.sw_x } else { -self.sw_x };
-        let k = (prog / 110.0).clamp(0.0, 1.0);
-        if k <= 0.02 {
-            return;
-        }
-        let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("swipe_arrow"));
-        let p = ctx.layer_painter(layer);
-        let r = ctx.screen_rect();
-        let cy = self.sw_start.map(|s| s.y).unwrap_or(r.center().y);
-        let cx = if self.sw_side == 1 {
-            r.left() + 26.0 + 42.0 * k
-        } else {
-            r.right() - 26.0 - 42.0 * k
-        };
-        let a = 0.30 + 0.55 * k;
-        p.circle_filled(
-            egui::Pos2::new(cx, cy),
-            19.0,
-            crate::theme::set_alpha(crate::theme::CYAN(), a * 0.55),
-        );
-        let dir = if self.sw_side == 1 { 1.0 } else { -1.0 };
-        let s = egui::Vec2::new(9.0, 9.0);
-        let pts = vec![
-            egui::Pos2::new(cx + dir * s.x, cy),
-            egui::Pos2::new(cx - dir * s.x * 0.55, cy - s.y),
-            egui::Pos2::new(cx - dir * s.x * 0.55, cy + s.y),
-        ];
-        p.add(egui::Shape::convex_polygon(
-            pts,
-            crate::theme::set_alpha(crate::theme::TEXT(), a),
-            egui::Stroke::NONE,
-        ));
     }
 }

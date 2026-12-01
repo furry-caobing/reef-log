@@ -63,7 +63,8 @@ impl App {
         }
         if self.store.theme.preset >= PRESETS.len() {
             let mut hue = self.store.theme.hue;
-            if slider(ui, "色相", &mut hue, 0.0, 360.0, VIOLET(), |x| format!("{:.0}°", x)) {
+            let (h1, _t1) = slider_row(ui, "色相", &mut hue, 0.0, 360.0, 1.0, VIOLET(), |x| format!("{:.0}°", x));
+            if h1 {
                 self.store.theme.hue = hue;
             }
         }
@@ -84,11 +85,13 @@ impl App {
             } else {
                 ui.add_space(4.0);
                 let mut d = self.store.theme.day;
-                if slider(ui, "天亮时刻", &mut d, 4.0, 12.0, AMBER(), hm) {
+                let (h2, _t2) = slider_row(ui, "天亮时刻", &mut d, 4.0, 12.0, 0.25, AMBER(), hm);
+                if h2 {
                     self.store.theme.day = d;
                 }
                 let mut n = self.store.theme.night;
-                if slider(ui, "天黑时刻", &mut n, 15.0, 23.0, VIOLET(), hm) {
+                let (h3, _t3) = slider_row(ui, "天黑时刻", &mut n, 15.0, 23.0, 0.25, VIOLET(), hm);
+                if h3 {
                     self.store.theme.night = n;
                 }
                 let cur = if dark { "天黑" } else { "天亮" };

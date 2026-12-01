@@ -69,7 +69,6 @@ impl App {
             ui.add_space(4.0);
         }
         if let Some(k) = open {
-            self.edit_key = k.to_string();
             self.go(ui.ctx(), View::Param(k));
         }
     }
@@ -86,7 +85,7 @@ impl App {
 
         if self.edit_key != key {
             self.edit_key = key.to_string();
-            self.edit_val = cur.unwrap_or((d.lo + d.hi) / 2.0);
+            self.edit_val = cur.unwrap_or(0.0);
             self.edit_text = d.fmt(self.edit_val);
         }
 
@@ -155,53 +154,30 @@ impl App {
         section(ui, "说明", None);
         info_card(ui, d.hint, DIM());
         section(ui, "偏高怎么降", Some(&format!("> {}", d.fmt(d.hi))));
-        info_card(ui, d.high_fix, if status == Status::High || status == Status::Danger { AMBER() } else { DIM() });
+        let v_now = cur.unwrap_or(f32::NAN);
+        let too_high = status == Status::High || (status == Status::Danger && v_now > d.hi);
+        let too_low = status == Status::Low || (status == Status::Danger && v_now < d.lo);
+        info_card(ui, d.high_fix, if too_high { AMBER() } else { DIM() });
         section(ui, "偏低怎么补", Some(&format!("< {}", d.fmt(d.lo))));
-        info_card(ui, d.low_fix, if status == Status::Low { BLUE() } else { DIM() });
+        info_card(ui, d.low_fix, if too_low { BLUE() } else { DIM() });
 
         // 记录
         section(ui, "记录今天的数值", None);
-        let step = d.step();
-        let w = crate::theme::cw(ui);
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
-        let p = ui.painter().clone();
-        p.rect_filled(rect, egui::Rounding::same(14.0), CARD());
-        p.rect_stroke(rect, egui::Rounding::same(14.0), Stroke::new(1.0, LINE()));
-
-        let minus = Rect::from_min_size(Pos2::new(rect.left() + 6.0, rect.top() + 8.0), Vec2::new(44.0, 40.0));
-        let plus = Rect::from_min_size(Pos2::new(rect.right() - 50.0, rect.top() + 8.0), Vec2::new(44.0, 40.0));
-        let rm = ui.interact(minus, egui::Id::new(("m", key)), Sense::click());
-        let rp = ui.interact(plus, egui::Id::new(("p2", key)), Sense::click());
-        p.text(minus.center(), Align2::CENTER_CENTER, "－", txt(17.0), if rm.hovered() { CYAN() } else { DIM() });
-        p.text(plus.center(), Align2::CENTER_CENTER, "＋", txt(17.0), if rp.hovered() { CYAN() } else { DIM() });
-        if rm.clicked() {
-            self.edit_val = (self.edit_val - step).max(d.hard_lo);
-            self.edit_text = d.fmt(self.edit_val);
-        }
-        if rp.clicked() {
-            self.edit_val = (self.edit_val + step).min(d.hard_hi);
-            self.edit_text = d.fmt(self.edit_val);
-        }
-
-        let mut child = ui.child_ui(
-            Rect::from_min_max(Pos2::new(rect.left() + 56.0, rect.top() + 12.0), Pos2::new(rect.right() - 56.0, rect.bottom() - 10.0)),
-            egui::Layout::top_down(egui::Align::Center),
+        let mut val = self.edit_val;
+        let (changed, tapped) = slider_row(
+            ui, "数值", &mut val, d.hard_lo, d.hard_hi, d.step(), st.color(),
+            |x| format!("{:.*}", d.dec, x),
         );
-        child.add(
-            egui::TextEdit::singleline(&mut self.edit_text)
-                .font(num(20.0))
-                .horizontal_align(egui::Align::Center)
-                .desired_width(f32::INFINITY)
-                .frame(false),
-        );
-
+        self.edit_val = val;
+        let _ = changed;
+        if tapped {
+            let init = cur.map(|v| d.fmt(v)).unwrap_or_default();
+            self.ask(crate::app::Target::Param(key), &format!("{}（{}）", d.name, d.unit), &init, true);
+        }
         ui.add_space(10.0);
         let save = button(ui, "保存到今天的记录", CYAN(), 44.0);
         if save {
-            if let Ok(v) = self.edit_text.trim().parse::<f32>() {
-                self.edit_val = v;
-                self.record(key, v);
-            }
+            self.record(key, self.edit_val);
         }
         ui.add_space(8.0);
         if d.dose != crate::params::Dose::None {

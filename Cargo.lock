@@ -2814,6 +2814,8 @@ dependencies = [
  "chrono",
  "eframe",
  "egui",
+ "jni",
+ "ndk-context",
  "serde",
  "serde_json",
  "winit",

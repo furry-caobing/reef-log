@@ -75,13 +75,18 @@ impl App {
             return;
         }
         ui.add_space(6.0);
-        field(ui, "名称", &mut d.name);
+        let mut nm = d.name.clone();
+        if input_row(ui, "名称", &mut nm, "设备名称", false) {
+            self.ask(crate::app::Target::DevName(idx), "设备名称", &nm, false);
+        }
         ui.add_space(4.0);
         section(ui, "参数", Some("照着说明书填"));
         for i in 0..d.fields.len() {
             let label = d.fields[i].0.clone();
             let mut v = d.fields[i].1.clone();
-            field(ui, &label, &mut v);
+            if input_row(ui, &label, &mut v, "点一下填写", false) {
+                self.ask(crate::app::Target::DevField(idx, i), &label, &v, false);
+            }
             d.fields[i].1 = v;
         }
         ui.add_space(4.0);

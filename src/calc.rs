@@ -400,47 +400,116 @@ impl App {
 
 // ---------------- 小控件 ----------------
 
-fn field1(ui: &mut Ui, label: &str, val: &mut String) {
-    let (rect, resp) = shell(ui, 52.0, Sense::click(), CARD(), if false { LINE() } else { LINE() }, 12.0);
+fn field1(ui: &mut Ui, label: &str, val: &str) {
+    let w = crate::theme::cw(ui);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
     let p = ui.painter().clone();
-    p.text(Pos2::new(rect.left() + 14.0, rect.top() + 14.0), Align2::LEFT_CENTER, label, txt(9.5), MUTED());
-    let mut child = ui.child_ui(
-        Rect::from_min_max(Pos2::new(rect.left() + 14.0, rect.top() + 21.0), Pos2::new(rect.right() - 12.0, rect.bottom() - 5.0)),
-        egui::Layout::top_down(egui::Align::LEFT),
+    p.rect_filled(rect, egui::Rounding::same(12.0), CARD());
+    p.rect_stroke(rect, egui::Rounding::same(12.0), Stroke::new(1.0, LINE()));
+    p.text(Pos2::new(rect.left() + 12.0, rect.top() + 13.0), Align2::LEFT_CENTER, label, txt(9.5), MUTED());
+    p.text(
+        Pos2::new(rect.left() + 12.0, rect.top() + 36.0),
+        Align2::LEFT_CENTER,
+        if val.is_empty() { "点一下填写" } else { val },
+        num(15.0),
+        if val.is_empty() { MUTED() } else { TEXT() },
     );
-    child.add(
-        egui::TextEdit::singleline(val)
-            .font(egui::FontId::proportional(12.5))
-            .desired_width(f32::INFINITY)
-            .frame(false),
-    );
-    let _ = resp;
+    let r = ui.interact(rect, ui.id().with(("cf1", label)), Sense::click());
     ui.add_space(6.0);
+    if r.clicked() {
+        set_tap(label);
+    }
 }
 
-fn field2(ui: &mut Ui, l1: &str, v1: &mut String, l2: &str, v2: &mut String) {
+fn field2(ui: &mut Ui, l1: &str, v1: &str, l2: &str, v2: &str) {
     let w = crate::theme::cw(ui);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 52.0), Sense::hover());
     let half = (w - 8.0) / 2.0;
-    let r1 = Rect::from_min_size(rect.min, Vec2::new(half, 52.0));
-    let r2 = Rect::from_min_size(Pos2::new(rect.left() + half + 8.0, rect.top()), Vec2::new(half, 52.0));
-    for (r, lab, val) in [(r1, l1, v1), (r2, l2, v2)] {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 56.0), Sense::hover());
+    for (r, lab, val) in [
+        (Rect::from_min_size(rect.min, Vec2::new(half, 56.0)), l1, v1),
+        (Rect::from_min_size(Pos2::new(rect.left() + half + 8.0, rect.top()), Vec2::new(half, 56.0)), l2, v2),
+    ] {
         let p = ui.painter().clone();
         p.rect_filled(r, egui::Rounding::same(12.0), CARD());
         p.rect_stroke(r, egui::Rounding::same(12.0), Stroke::new(1.0, LINE()));
         p.text(Pos2::new(r.left() + 12.0, r.top() + 13.0), Align2::LEFT_CENTER, lab, txt(9.5), MUTED());
-        let mut child = ui.child_ui(
-            Rect::from_min_max(Pos2::new(r.left() + 12.0, r.top() + 20.0), Pos2::new(r.right() - 8.0, r.bottom() - 6.0)),
-            egui::Layout::top_down(egui::Align::LEFT),
+        p.text(
+            Pos2::new(r.left() + 12.0, r.top() + 36.0),
+            Align2::LEFT_CENTER,
+            if val.is_empty() { "点一下填写" } else { val },
+            num(15.0),
+            if val.is_empty() { MUTED() } else { TEXT() },
         );
-        child.add(
-            egui::TextEdit::singleline(val)
-                .font(egui::FontId::proportional(12.5))
-                .desired_width(f32::INFINITY)
-                .frame(false),
-        );
+        if ui.interact(r, ui.id().with(("cf2", lab)), Sense::click()).clicked() {
+            set_tap(lab);
+        }
     }
     ui.add_space(6.0);
+}
+
+// ---------- 输入回调 ----------
+static TAP: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn set_tap(l: &str) {
+    if let Ok(mut t) = TAP.lock() {
+        *t = Some(l.to_string());
+    }
+}
+
+pub fn take_tap() -> Option<String> {
+    TAP.lock().ok().and_then(|mut t| t.take())
+}
+
+pub fn field_of(c: &CalcState, label: &str) -> String {
+    match label {
+        "长 cm" => c.l.clone(),
+        "宽 cm" => c.w.clone(),
+        "高 cm" => c.h.clone(),
+        "离缸沿 cm" => c.gap.clone(),
+        "沙层 cm" => c.sand.clone(),
+        "活石 kg" => c.rock.clone(),
+        "玻璃厚度 mm" => c.glass.clone(),
+        "水体 L" => c.vol.clone(),
+        "当前值" => c.cur.clone(),
+        "目标值" => c.tgt.clone(),
+        "每 100L 升 1 单位需 ml" => c.generic_ml.clone(),
+        "上次测得" => c.a.clone(),
+        "这次测得" => c.b.clone(),
+        "间隔天数" => c.days.clone(),
+        "换水比例 %" => c.chg_pct.clone(),
+        "新水值" => c.chg_new.clone(),
+        "当前 SG" => c.sg.clone(),
+        "每升需盐 g" => c.salt_g.clone(),
+        "水泵流量 L/h" => c.pump.clone(),
+        "室温与目标温差 ℃" => c.dt.clone(),
+        _ => String::new(),
+    }
+}
+
+pub fn set_field(c: &mut CalcState, label: &str, s: String) {
+    match label {
+        "长 cm" => c.l = s,
+        "宽 cm" => c.w = s,
+        "高 cm" => c.h = s,
+        "离缸沿 cm" => c.gap = s,
+        "沙层 cm" => c.sand = s,
+        "活石 kg" => c.rock = s,
+        "玻璃厚度 mm" => c.glass = s,
+        "水体 L" => c.vol = s,
+        "当前值" => c.cur = s,
+        "目标值" => c.tgt = s,
+        "每 100L 升 1 单位需 ml" => c.generic_ml = s,
+        "上次测得" => c.a = s,
+        "这次测得" => c.b = s,
+        "间隔天数" => c.days = s,
+        "换水比例 %" => c.chg_pct = s,
+        "新水值" => c.chg_new = s,
+        "当前 SG" => c.sg = s,
+        "每升需盐 g" => c.salt_g = s,
+        "水泵流量 L/h" => c.pump = s,
+        "室温与目标温差 ℃" => c.dt = s,
+        _ => {}
+    }
 }
 
 fn big_result(ui: &mut Ui, label: &str, value: &str, unit: &str, color: egui::Color32) {

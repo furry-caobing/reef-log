@@ -1,3 +1,4 @@
+pub mod android_input;
 pub mod app;
 pub mod calendar;
 pub mod journal;
@@ -64,6 +65,20 @@ pub extern "system" fn Java_com_reeflab_yugang_MainActivity_nativeBack(
 ) {
     BACK_REQ.store(true, std::sync::atomic::Ordering::SeqCst);
     // 关键：界面空闲时不会重绘，必须主动叫醒，否则要等用户下一次触摸才生效
+    if let Some(c) = CTX.get() {
+        c.request_repaint();
+    }
+}
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_com_reeflab_yugang_MainActivity_nativeTextResult(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    id: jni::sys::jint,
+    text: jni::objects::JString,
+) {
+    let s: String = env.get_string(&text).map(|j| j.into()).unwrap_or_default();
+    crate::android_input::push_result(id, s);
     if let Some(c) = CTX.get() {
         c.request_repaint();
     }
