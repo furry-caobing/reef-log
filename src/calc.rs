@@ -211,33 +211,46 @@ impl App {
         field2(ui, "长 cm", &mut c.l, "宽 cm", &mut c.w);
         field2(ui, "高 cm", &mut c.h, "离缸沿 cm", &mut c.gap);
         field2(ui, "沙层 cm", &mut c.sand, "活石 kg", &mut c.rock);
-        let mut gt = c.glass.clone();
-        field1(ui, "玻璃厚度 mm", &mut gt);
-        c.glass = gt;
+        field2(ui, "玻璃厚度 mm", &mut c.glass, "隔水层 cm", &mut c.plenum);
+        field2(ui, "底滤 L", &mut c.sump, "藻缸/藻盒 L", &mut c.refg);
 
-        let (l, w, h, gap, sand, rock, glass) =
-            (f(&c.l), f(&c.w), f(&c.h), f(&c.gap), f(&c.sand), f(&c.rock), f(&c.glass));
-        let (water_only, sand_disp, rock_disp, net) = volume(l, w, h, gap, sand, rock);
-        let gw = glass_weight(l, w, h, glass);
-        let sand_kg = l * w * sand / 1000.0 * 1.6;
+        let (l, w, h, gap, sand, rock) = (f(&c.l), f(&c.w), f(&c.h), f(&c.gap), f(&c.sand), f(&c.rock));
+        let (gt, pl, sq, rg) = (f(&c.glass), f(&c.plenum), f(&c.sump), f(&c.refg));
+
+        let t = gt / 10.0;
+        let il = (l - t * 2.0).max(0.0);
+        let iw = (w - t * 2.0).max(0.0);
+        let ih = (h - t).max(0.0);
+        let water_h = (ih - gap).max(0.0);
+        let water_only = il * iw * water_h / 1000.0;
+        let plenum_v = il * iw * pl / 1000.0;
+        let sand_disp = il * iw * sand / 1000.0 * 0.55;
+        let rock_disp = rock * 0.75;
+        let net = (water_only - sand_disp - rock_disp + plenum_v + sq + rg).max(0.0);
+        let gw = glass_weight(l, w, h, gt);
+        let sand_kg = il * iw * sand / 1000.0 * 1.6;
         let total = net + gw + sand_kg + rock;
 
         ui.add_space(10.0);
         big_result(ui, "净水体", &format!("{:.1}", net), "L", CYAN());
         ui.add_space(8.0);
         rows(ui, &[
-            ("毛容积（长×宽×高）", format!("{:.1} L", l * w * h / 1000.0)),
+            ("毛容积（外径长×宽×高）", format!("{:.1} L", l * w * h / 1000.0)),
+            ("缸内净尺寸（长×宽×高）", format!("{:.1} × {:.1} × {:.1} cm", il, iw, ih)),
+            ("水位高", format!("{:.1} cm", water_h)),
             ("水位容积", format!("{:.1} L", water_only)),
+            ("隔水层存水", format!("+{:.1} L", plenum_v)),
             ("沙层置换", format!("-{:.1} L", sand_disp)),
             ("活石置换", format!("-{:.1} L", rock_disp)),
+            ("底滤", format!("+{:.1} L", sq)),
+            ("藻缸/藻盒", format!("+{:.1} L", rg)),
             ("玻璃重量", format!("{:.1} kg", gw)),
             ("沙子重量", format!("{:.1} kg", sand_kg)),
             ("整缸总重（估算）", format!("{:.0} kg", total)),
         ]);
         ui.add_space(6.0);
-        note(ui, "沙层按 55% 置换率折算（沙子之间本身含水）；活石按 0.75 L/kg 估算。总重含玻璃、水、沙、石，用于判断楼板承重——普通住宅楼板约 200–300 kg/m²，你这缸压在 0.27 m² 上，正常摆放没问题，但别放在悬挑阳台。");
+        note(ui, "净水体 = 缸内净容积（长宽各扣两侧玻璃，高只扣底部玻璃，不扣顶）− 沙层与活石置换 + 隔水层存水 + 底滤 + 藻缸。沙层按 55% 置换率，活石 0.75 L/kg。");
     }
-
     fn tool_dose(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             for (k, n) in [

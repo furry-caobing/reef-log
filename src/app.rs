@@ -1018,7 +1018,7 @@ impl App {
         section(ui, "关于", None);
         let (rect, _) = shell(ui, 96.0, Sense::hover(), CARD(), LINE(), 14.0);
         let p = ui.painter().clone();
-        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, if Store::file_path().exists() { "礁石日志 v1.2.3 · 已保存" } else { "礁石日志 v1.2.3 · 未写入" }, txt(11.5), TEXT());
+        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, if Store::file_path().exists() { "礁石日志 v1.2.4 · 已保存" } else { "礁石日志 v1.2.4 · 未写入" }, txt(11.5), TEXT());
         let body = "面向各类海缸的记录工具：参数范围、阶段光照、生物图鉴与疾病处理均内置，数据只存在本机，可导出备份。";
         let g = wrap(&p, body, txt(10.0), MUTED(), rect.width() - 28.0);
         p.galley(Pos2::new(rect.left() + 14.0, rect.top() + 36.0), g, MUTED());
