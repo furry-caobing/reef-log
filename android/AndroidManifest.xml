@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.reeflab.yugang"
-    android:versionCode="6"
-    android:versionName="0.7.0">
+    android:versionCode="13"
+    android:versionName="1.2.3">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <application
         android:label="礁石日志"

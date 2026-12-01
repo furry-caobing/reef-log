@@ -32,19 +32,11 @@ impl App {
             return;
         }
 
-        // 搜索
-        let (rect, _) = shell(ui, 42.0, Sense::hover(), CARD(), LINE(), 12.0);
-        let mut child = ui.child_ui(
-            Rect::from_min_max(Pos2::new(rect.left() + 12.0, rect.top() + 8.0), Pos2::new(rect.right() - 12.0, rect.bottom() - 6.0)),
-            egui::Layout::top_down(egui::Align::LEFT),
-        );
-        child.add(
-            egui::TextEdit::singleline(&mut self.life_q)
-                .font(egui::FontId::proportional(12.0))
-                .desired_width(f32::INFINITY)
-                .hint_text("搜索名称 / 拉丁名")
-                .frame(false),
-        );
+        // 搜索：点一下弹系统输入框（安卓的 TextEdit 唤不出键盘）
+        let q_now = self.life_q.clone();
+        if input_row(ui, "搜索名称 / 拉丁名", &mut self.life_q, "输入鱼、珊瑚、藻类名称", false) {
+            self.ask(crate::app::Target::Search, "搜索名称 / 拉丁名", &q_now, false);
+        }
         ui.add_space(8.0);
         egui::ScrollArea::horizontal().drag_to_scroll(false).id_source("lk").show(ui, |ui| {
             ui.horizontal(|ui| {

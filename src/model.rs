@@ -125,6 +125,18 @@ pub struct Tank {
     pub water_gap: f32,
     #[serde(default = "def_rock")]
     pub rock_kg: f32,
+    /// 隔水层厚度 cm（Jaubert 系统用）
+    #[serde(default = "def_plenum")]
+    pub plenum: f32,
+    /// 玻璃厚度 mm
+    #[serde(default = "def_glass")]
+    pub glass_mm: f32,
+    /// 底滤水体 L（没有就 0）
+    #[serde(default)]
+    pub sump_l: f32,
+    /// 藻缸/藻盒水体 L（没有就 0）
+    #[serde(default)]
+    pub refugia_l: f32,
     #[serde(default = "sys_def")]
     pub sys: Sys,
     #[serde(default)]
@@ -144,15 +156,19 @@ impl Tank {
     pub fn jadefi() -> Self {
         Tank {
             id: 1,
-            name: "主缸 · JB 厚沙".into(),
+            name: "作者 2026 主缸 · JB 厚沙 + 外置藻缸".into(),
             len: 60.0,
             wid: 45.0,
             hei: 45.0,
             sand: 15.5,
+            plenum: 3.0,
+            glass_mm: 10.0,
+            sump_l: 0.0,
+            refugia_l: 0.0,
             volume: 90.0,
             water_gap: 3.0,
             rock_kg: 10.0,
-            sys: Sys::Jb,
+            sys: Sys::JbAlgae,
             devices: Vec::new(),
             stage: Stage::Cycling,
             started: today(),
@@ -189,6 +205,15 @@ impl Tank {
             .iter()
             .rev()
             .find_map(|e| e.vals.iter().find(|(k, _)| k == key).map(|(_, v)| *v))
+    }
+
+    /// 精确取某一天的数值（该天没记就是 None）
+    pub fn value_on(&self, key: &str, date: &str) -> Option<f32> {
+        self.logs
+            .iter()
+            .rev()
+            .find(|e| e.date == date)
+            .and_then(|e| e.vals.iter().find(|(k, _)| k == key).map(|(_, v)| *v))
     }
 
     pub fn series(&self, key: &str) -> Vec<f32> {
@@ -312,9 +337,9 @@ pub enum WaveMode {
 impl WaveMode {
     pub fn label(self) -> &'static str {
         match self {
-            WaveMode::Constant => "恒定流",
-            WaveMode::Pulse => "脉冲",
-            WaveMode::Tidal => "潮汐",
+            WaveMode::Constant => "恒流",
+            WaveMode::Pulse => "正弦",
+            WaveMode::Tidal => "经典",
             WaveMode::Random => "随机",
             WaveMode::Feed => "喂食",
         }
@@ -331,7 +356,7 @@ impl WaveMode {
     pub fn hint(self) -> &'static str {
         match self {
             WaveMode::Constant => "单向稳定，适合日常与厚沙表层扫流",
-            WaveMode::Pulse => "周期强弱交替，模拟涌浪，软组织喜欢",
+            WaveMode::Pulse => "正弦波式强弱交替，模拟涌浪，软组织喜欢",
             WaveMode::Tidal => "长周期正反交替，最接近自然",
             WaveMode::Random => "随机变化，防死角堆积",
             WaveMode::Feed => "短暂降速，方便摄食与拍照",
@@ -381,6 +406,12 @@ fn stage_def() -> Stage { Stage::Cycling }
 fn def_gap() -> f32 {
     3.0
 }
+fn def_glass() -> f32 {
+    10.0
+}
+fn def_plenum() -> f32 {
+    2.0
+}
 fn def_rock() -> f32 {
     10.0
 }
@@ -412,6 +443,7 @@ pub fn fmt_date_cn(date: &str) -> String {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sys {
     Jb,
+    JbAlgae,
     Dsb,
     Berlin,
     Quarantine,
@@ -422,22 +454,24 @@ impl Sys {
     pub fn label(self) -> &'static str {
         match self {
             Sys::Jb => "JB 厚沙",
+            Sys::JbAlgae => "JB 厚沙 + 外置藻缸",
             Sys::Dsb => "纯厚沙",
             Sys::Berlin => "柏林系统",
             Sys::Quarantine => "隔离缸",
             Sys::Frag => "断枝缸",
         }
     }
-    pub fn all() -> [Sys; 5] {
-        [Sys::Jb, Sys::Dsb, Sys::Berlin, Sys::Quarantine, Sys::Frag]
+    pub fn all() -> [Sys; 6] {
+        [Sys::Jb, Sys::JbAlgae, Sys::Dsb, Sys::Berlin, Sys::Quarantine, Sys::Frag]
     }
     /// 只有主缸才分「开缸中 / 稳定运行」
     pub fn has_stage(self) -> bool {
-        matches!(self, Sys::Jb | Sys::Dsb | Sys::Berlin)
+        matches!(self, Sys::Jb | Sys::JbAlgae | Sys::Dsb | Sys::Berlin)
     }
     pub fn desc(self) -> &'static str {
         match self {
             Sys::Jb => "厚沙 + 2cm 隔水层（Jaubert），底层缺氧区更稳，开缸慢但之后省心",
+            Sys::JbAlgae => "JB 厚沙 + 外置藻缸，夜间藻缸补氧、白天吸收营养盐，容错更高",
             Sys::Dsb => "厚沙直接铺在缸底，没有隔水层；结构简单，但厌氧层建立更慢",
             Sys::Berlin => "活石 + 蛋分 + 藻缸，最常见的现代系统，容错高",
             Sys::Quarantine => "用主缸的水，只观察不下药；新鱼新珊瑚的第一站",
@@ -447,6 +481,7 @@ impl Sys {
     pub fn equipment(self) -> &'static [&'static str] {
         match self {
             Sys::Jb => &["厚沙层 10–12cm + 隔水层 2cm", "沙子 1–2mm", "造浪 ×1", "加热棒 + 温控", "补水泵", "无蛋分"],
+            Sys::JbAlgae => &["厚沙层 10–12cm + 隔水层", "沙子 1–2mm", "造浪 ×1", "加热棒 + 温控", "补水泵", "外置藻缸 + 藻灯（夜间亮）", "无蛋分"],
             Sys::Dsb => &["厚沙层 10–15cm（直接铺缸底）", "沙子 1–2mm，最细的铺最上面", "造浪 ×1", "加热棒 + 温控", "补水泵", "无蛋分"],
             Sys::Berlin => &["活石 + 底缸", "蛋分（必须）", "造浪 ×1–2", "上水泵", "加热棒 + 温控", "藻缸（建议）"],
             Sys::Quarantine => &["裸缸 + 过滤棉", "小造浪", "加热棒", "打气", "无蛋分无活石"],
@@ -598,6 +633,8 @@ pub fn plan(sys: Sys, stage: Stage) -> &'static [PlanStep] {
     match (sys, stage) {
         (Sys::Jb, Stage::Cycling) => JB_CYCLE,
         (Sys::Jb, Stage::Running) => JB_RUN,
+        (Sys::JbAlgae, Stage::Cycling) => JB_CYCLE,
+        (Sys::JbAlgae, Stage::Running) => JB_RUN,
         (Sys::Dsb, Stage::Cycling) => DSB_CYCLE,
         (Sys::Dsb, Stage::Running) => DSB_RUN,
         (Sys::Berlin, Stage::Cycling) => BERLIN_CYCLE,
@@ -774,3 +811,15 @@ static DSB_RUN: &[PlanStep] = &[
         "纯厚沙厌氧层要 8–12 个月才成熟，别急着下 SPS",
     ]},
 ];
+
+impl LightCfg {
+    pub fn blank() -> Self {
+        LightCfg { fixture: String::new(), ch: [0; 6], on_h: 0.0, off_h: 0.0, ramp: 0, moon: false }
+    }
+}
+
+impl WaveCfg {
+    pub fn blank() -> Self {
+        WaveCfg { model: String::new(), mode: WaveMode::Constant, speed: 0, period: 0, note: String::new() }
+    }
+}

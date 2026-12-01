@@ -96,6 +96,10 @@ pub struct App {
     pub form_sand: String,
     pub form_vol: String,
     pub form_date: String,
+    pub form_plenum: String,
+    pub form_sump: String,
+    pub form_refugia: String,
+    pub form_glass: String,
 
     pub add_species: Option<&'static str>,
     pub edit_key: String,
@@ -155,6 +159,10 @@ impl App {
             form_sand: String::new(),
             form_vol: String::new(),
             form_date: String::new(),
+            form_plenum: String::new(),
+            form_sump: String::new(),
+            form_refugia: String::new(),
+            form_glass: String::new(),
             add_species: None,
             edit_key: String::new(),
             calc: Default::default(),
@@ -539,7 +547,7 @@ impl App {
             Pos2::new(rect.left() + 18.0, rect.top() + 22.0),
             Align2::LEFT_CENTER,
             &tank.name,
-            txt(15.0),
+            txt(if tank.name.chars().count() > 16 { 12.0 } else if tank.name.chars().count() > 12 { 13.5 } else { 15.0 }),
             TEXT(),
         );
         p.text(
@@ -594,9 +602,22 @@ impl App {
             p.galley(cr.min + Vec2::new(9.0, 4.0), g, col);
             x += w + 8.0;
         }
+        {
+            let dim = format!(
+                "{}×{}×{} cm · 玻璃 {:.0}mm · 隔水层 {:.0}cm · {}L",
+                tank.len, tank.wid, tank.hei, tank.glass_mm, tank.plenum, vol
+            );
+            p.text(
+                Pos2::new(rect.left() + 18.0, rect.bottom() - 80.0),
+                Align2::LEFT_CENTER,
+                dim,
+                txt(9.5),
+                MUTED(),
+            );
+        }
 
         p.text(
-            Pos2::new(rect.left() + 18.0, rect.bottom() - 58.0),
+            Pos2::new(rect.left() + 18.0, rect.bottom() - 62.0),
             Align2::LEFT_CENTER,
             tank.sys.desc(),
             txt(10.0),
@@ -634,7 +655,7 @@ impl App {
                 for col in 0..2 {
                     let k = keys[row * 2 + col];
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(tw, 74.0), Sense::click());
-                    let v = self.store.tank().latest(k);
+                    let v = self.store.tank().value_on(k, &self.current_date());
                     draw_mini_param(ui, r, resp.hovered(), k, v);
                     if resp.clicked() {
                         open = Some(k);
@@ -715,9 +736,10 @@ impl App {
 
     fn alerts(&mut self, ui: &mut Ui) {
         let tank = self.store.tank();
+        let date = self.current_date();
         let mut bad: Vec<(&'static str, f32, Status)> = Vec::new();
         for d in crate::params::PARAMS {
-            if let Some(v) = tank.latest(d.key) {
+            if let Some(v) = tank.value_on(d.key, &date) {
                 let s = d.status(v);
                 if s == Status::Danger || s == Status::High || s == Status::Low {
                     bad.push((d.name, v, s));
@@ -852,7 +874,7 @@ impl App {
             }
             ui.add_space(8.0);
         }
-        if ghost(ui, "＋ 新建鱼缸", DIM(), 40.0) {
+        if ghost(ui, "＋ 新建海缸", DIM(), 40.0) {
             self.form_reset(None);
             self.go(ui.ctx(), View::TankForm(usize::MAX));
         }
@@ -996,8 +1018,8 @@ impl App {
         section(ui, "关于", None);
         let (rect, _) = shell(ui, 96.0, Sense::hover(), CARD(), LINE(), 14.0);
         let p = ui.painter().clone();
-        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, if Store::file_path().exists() { "礁石日志 v1.1.1 · 已保存" } else { "礁石日志 v1.1.1 · 未写入" }, txt(11.5), TEXT());
-        let body = "为 60×45×45 JB 充水层厚沙缸定制。参数范围、阶段光照、生物图鉴与疾病处理均内置，数据只存在本机。";
+        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, if Store::file_path().exists() { "礁石日志 v1.2.3 · 已保存" } else { "礁石日志 v1.2.3 · 未写入" }, txt(11.5), TEXT());
+        let body = "面向各类海缸的记录工具：参数范围、阶段光照、生物图鉴与疾病处理均内置，数据只存在本机，可导出备份。";
         let g = wrap(&p, body, txt(10.0), MUTED(), rect.width() - 28.0);
         p.galley(Pos2::new(rect.left() + 14.0, rect.top() + 36.0), g, MUTED());
     }
@@ -1013,6 +1035,10 @@ impl App {
                 self.form_sand = format!("{:.1}", t.sand);
                 self.form_vol = format!("{:.0}", t.volume);
                 self.form_date = t.started.clone();
+                self.form_plenum = format!("{}", t.plenum);
+                self.form_glass = format!("{}", t.glass_mm);
+                self.form_sump = if t.sump_l > 0.0 { format!("{}", t.sump_l) } else { String::new() };
+                self.form_refugia = if t.refugia_l > 0.0 { format!("{}", t.refugia_l) } else { String::new() };
                 self.form_sys = t.sys;
                 self.form_stage = t.stage;
             }
@@ -1024,6 +1050,9 @@ impl App {
                 self.form_sand = "0".into();
                 self.form_vol = "90".into();
                 self.form_date = today();
+                self.form_plenum = "2".to_string();
+                self.form_sump = String::new();
+                self.form_refugia = String::new();
                 self.form_sys = Sys::Jb;
                 self.form_stage = Stage::Cycling;
             }
@@ -1031,7 +1060,7 @@ impl App {
     }
 
     fn view_tank_form(&mut self, ui: &mut Ui, idx: usize) {
-        if back_bar(ui, if idx == usize::MAX { "新建鱼缸" } else { "编辑鱼缸" }) {
+        if back_bar(ui, if idx == usize::MAX { "新建海缸" } else { "编辑鱼缸" }) {
             self.go(ui.ctx(), View::Tabs);
             self.tab = Tab::More;
             return;
@@ -1087,6 +1116,22 @@ impl App {
         if input_row(ui, "沙层 cm", &mut self.form_sand, "15.5", true) {
             self.ask(Target::Tank(4), "沙层厚度 cm", &v, true);
         }
+        let v = self.form_glass.clone();
+        if input_row(ui, "玻璃厚度 mm", &mut self.form_glass, "点一下填写", true) {
+            self.ask(Target::Tank(10), "玻璃厚度 mm", &v, true);
+        }
+        let v = self.form_plenum.clone();
+        if input_row(ui, "隔水层 cm", &mut self.form_plenum, "2", true) {
+            self.ask(Target::Tank(7), "隔水层厚度 cm（铺在厚沙下面那层）", &v, true);
+        }
+        let v = self.form_sump.clone();
+        if input_row(ui, "底滤水量 L", &mut self.form_sump, "没有就留空或填 0", true) {
+            self.ask(Target::Tank(8), "底滤水体 L", &v, true);
+        }
+        let v = self.form_refugia.clone();
+        if input_row(ui, "藻缸/藻盒 L", &mut self.form_refugia, "没有就留空或填 0", true) {
+            self.ask(Target::Tank(9), "藻缸水体 L", &v, true);
+        }
         let v = self.form_vol.clone();
         if input_row(ui, "水体 L", &mut self.form_vol, "90", true) {
             self.ask(Target::Tank(5), "水体 L", &v, true);
@@ -1100,20 +1145,32 @@ impl App {
             let len: f32 = self.form_len.parse().unwrap_or(60.0);
             let wid: f32 = self.form_wid.parse().unwrap_or(45.0);
             let hei: f32 = self.form_hei.parse().unwrap_or(45.0);
-            let vol: f32 = self.form_vol.parse().unwrap_or(len * wid * hei / 1000.0);
+            let sump: f32 = self.form_sump.parse().unwrap_or(0.0);
+            let refg: f32 = self.form_refugia.parse().unwrap_or(0.0);
+            let plen: f32 = self.form_plenum.parse().unwrap_or(2.0);
+            let gls: f32 = self.form_glass.parse().unwrap_or(10.0);
+            let nm: String = if self.form_name.trim().is_empty() { "新海缸".to_string() } else { self.form_name.clone() };
+            let vol: f32 = self.form_vol.parse().unwrap_or(len * wid * hei / 1000.0) + sump + refg;
             let sand: f32 = self.form_sand.parse().unwrap_or(0.0);
             if idx == usize::MAX {
                 let mut t = Tank::jadefi();
                 t.id = self.store.tanks.len() as u64 + 1;
-                t.name = self.form_name.clone();
+                t.name = nm.clone();
                 t.len = len;
                 t.wid = wid;
                 t.hei = hei;
                 t.sand = sand;
+                t.glass_mm = gls;
                 t.volume = vol;
+                t.plenum = plen;
+                t.sump_l = sump;
+                t.refugia_l = refg;
                 t.started = self.form_date.clone();
                 t.sys = self.form_sys;
                 t.stage = self.form_stage;
+                t.devices.clear();
+                t.light = crate::model::LightCfg::blank();
+                t.wave = crate::model::WaveCfg::blank();
                 self.store.tanks.push(t);
                 self.store.active = self.store.tanks.len() - 1;
             } else {
@@ -1124,6 +1181,9 @@ impl App {
                 t.hei = hei;
                 t.sand = sand;
                 t.volume = vol;
+                t.plenum = plen;
+                t.sump_l = sump;
+                t.refugia_l = refg;
                 t.started = self.form_date.clone();
                 t.sys = self.form_sys;
                 t.stage = self.form_stage;
@@ -1146,7 +1206,7 @@ impl App {
         match t {
             Target::Param(k) => {
                 if let Ok(v) = s.trim().replace(',', ".").parse::<f32>() {
-                    self.record(k, v);
+                    self.record_at(k, self.current_date(), v);
                     if self.edit_key == k {
                         self.edit_text = s.clone();
                     }
@@ -1159,7 +1219,12 @@ impl App {
                 3 => self.form_hei = s,
                 4 => self.form_sand = s,
                 5 => self.form_vol = s,
-                _ => self.form_date = s,
+                6 => self.form_date = s,
+                7 => self.form_plenum = s,
+                8 => self.form_sump = s,
+                10 => self.form_glass = s,
+                10 => self.form_glass = s,
+                _ => self.form_refugia = s,
             },
             Target::DevName(i) => {
                 if let Some(d) = self.store.tank_mut().devices.get_mut(i) {
@@ -1194,7 +1259,7 @@ pub fn current_step(t: &Tank) -> usize {
     let w = t.week();
     let d = t.day();
     match t.sys {
-        Sys::Jb | Sys::Dsb => {
+        Sys::Jb | Sys::JbAlgae | Sys::Dsb => {
             if t.stage == Stage::Running { 0 } else {
                 match w { 0..=2 => 0, 3..=4 => 1, 5..=6 => 2, 7..=8 => 3, 9..=15 => 4, _ => 5 }
             }

@@ -37,6 +37,25 @@ pub fn coef(kind: Dose) -> f32 {
     }
 }
 
+/// 每种药剂对应的目标值默认值与单位
+pub fn target_default(kind: Dose) -> &'static str {
+    match kind {
+        Dose::KhBicarb | Dose::KhSoda => "8.5",
+        Dose::CalciumDi | Dose::CalciumAnh => "420",
+        Dose::Magnesium => "1350",
+        _ => "",
+    }
+}
+
+pub fn target_unit(kind: Dose) -> &'static str {
+    match kind {
+        Dose::KhBicarb | Dose::KhSoda => "dKH",
+        Dose::CalciumDi | Dose::CalciumAnh => "ppm",
+        Dose::Magnesium => "ppm",
+        _ => "",
+    }
+}
+
 pub fn daily_cap(kind: Dose) -> f32 {
     match kind {
         Dose::KhBicarb | Dose::KhSoda => 1.0,
@@ -101,6 +120,9 @@ pub struct CalcState {
     pub sand: String,
     pub rock: String,
     pub glass: String,
+    pub plenum: String,
+    pub sump: String,
+    pub refg: String,
     pub dose_kind: Dose,
     pub vol: String,
     pub cur: String,
@@ -121,27 +143,30 @@ impl Default for CalcState {
     fn default() -> Self {
         CalcState {
             tool: Tool::Volume,
-            l: "60".into(),
-            w: "45".into(),
-            h: "45".into(),
-            gap: "3".into(),
-            sand: "15.5".into(),
-            rock: "10".into(),
-            glass: "10".into(),
+            l: String::new(),
+            w: String::new(),
+            h: String::new(),
+            gap: String::new(),
+            sand: String::new(),
+            rock: String::new(),
+            glass: String::new(),
+            plenum: String::new(),
+            sump: String::new(),
+            refg: String::new(),
             dose_kind: Dose::KhBicarb,
-            vol: "90".into(),
-            cur: "7.0".into(),
+            vol: String::new(),
+            cur: String::new(),
             tgt: "8.5".into(),
-            generic_ml: "1".into(),
-            chg_pct: "20".into(),
-            chg_new: "0".into(),
-            sg: "1.025".into(),
+            generic_ml: String::new(),
+            chg_pct: String::new(),
+            chg_new: String::new(),
+            sg: String::new(),
             salt_g: "35".into(),
-            a: "8.5".into(),
-            b: "7.2".into(),
-            days: "7".into(),
-            pump: "10000".into(),
-            dt: "5".into(),
+            a: String::new(),
+            b: String::new(),
+            days: String::new(),
+            pump: String::new(),
+            dt: String::new(),
         }
     }
 }
@@ -224,7 +249,11 @@ impl App {
                 (Dose::Generic, "商业药剂"),
             ] {
                 if pill(ui, n, self.calc.dose_kind == k, CYAN()) {
-                    self.calc.dose_kind = k;
+                    if self.calc.dose_kind != k {
+                        self.calc.dose_kind = k;
+                        self.calc.tgt = target_default(k).to_string();
+                        self.calc.cur = String::new();
+                    }
                 }
             }
         });
@@ -232,11 +261,13 @@ impl App {
         let c = &mut self.calc;
         if c.dose_kind == Dose::Generic {
             field1(ui, "水体 L", &mut c.vol);
-            field2(ui, "当前值", &mut c.cur, "目标值", &mut c.tgt);
+            let un = target_unit(c.dose_kind);
+            field2(ui, &format!("当前值 {}", un), &mut c.cur, &format!("目标值 {}", un), &mut c.tgt);
             field1(ui, "每 100L 升 1 单位需 ml", &mut c.generic_ml);
         } else {
             field1(ui, "水体 L", &mut c.vol);
-            field2(ui, "当前值", &mut c.cur, "目标值", &mut c.tgt);
+            let un = target_unit(c.dose_kind);
+            field2(ui, &format!("当前值 {}", un), &mut c.cur, &format!("目标值 {}", un), &mut c.tgt);
         }
         let vol = f(&c.vol);
         let delta = f(&c.tgt) - f(&c.cur);
@@ -469,6 +500,9 @@ pub fn field_of(c: &CalcState, label: &str) -> String {
         "沙层 cm" => c.sand.clone(),
         "活石 kg" => c.rock.clone(),
         "玻璃厚度 mm" => c.glass.clone(),
+        "隔水层 cm" => c.plenum.clone(),
+        "底滤 L" => c.sump.clone(),
+        "藻缸/藻盒 L" => c.refg.clone(),
         "水体 L" => c.vol.clone(),
         "当前值" => c.cur.clone(),
         "目标值" => c.tgt.clone(),
@@ -495,6 +529,9 @@ pub fn set_field(c: &mut CalcState, label: &str, s: String) {
         "沙层 cm" => c.sand = s,
         "活石 kg" => c.rock = s,
         "玻璃厚度 mm" => c.glass = s,
+        "隔水层 cm" => c.plenum = s,
+        "底滤 L" => c.sump = s,
+        "藻缸/藻盒 L" => c.refg = s,
         "水体 L" => c.vol = s,
         "当前值" => c.cur = s,
         "目标值" => c.tgt = s,

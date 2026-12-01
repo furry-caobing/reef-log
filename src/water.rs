@@ -14,6 +14,7 @@ impl App {
         ui.add_space(4.0);
 
         let tank = self.store.tank().clone();
+        let date = self.current_date();
         let last = tank.logs.last().map(|l| l.date.clone());
 
         // 标题行
@@ -21,13 +22,28 @@ impl App {
         let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 40.0), Sense::hover());
         let p = ui.painter().clone();
         p.text(Pos2::new(rect.left(), rect.top() + 16.0), Align2::LEFT_CENTER, "水质记录", txt(16.0), TEXT());
-        p.text(
-            Pos2::new(rect.left(), rect.top() + 33.0),
-            Align2::LEFT_CENTER,
+        let day_n = tank
+            .logs
+            .iter()
+            .find(|e| e.date == date)
+            .map(|e| e.vals.len())
+            .unwrap_or(0);
+        let sub = if self.view_date.is_some() {
+            if day_n > 0 {
+                format!("{} · 已记录 {} 项", fmt_date_cn(&date), day_n)
+            } else {
+                format!("{} · 尚未记录", fmt_date_cn(&date))
+            }
+        } else {
             match &last {
                 Some(d) => format!("最近更新 · {}", fmt_date_cn(d)),
                 None => "还没有记录".to_string(),
-            },
+            }
+        };
+        p.text(
+            Pos2::new(rect.left(), rect.top() + 33.0),
+            Align2::LEFT_CENTER,
+            sub,
             txt(9.5),
             MUTED(),
         );
@@ -60,7 +76,7 @@ impl App {
                 section(ui, d.group.label(), Some(""));
                 last_group = Some(d.group);
             }
-            let v = tank.latest(d.key);
+            let v = tank.value_on(d.key, &date);
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(crate::theme::cw(ui), 74.0), Sense::click());
             draw_param_row(ui, rect, resp.hovered(), d, v);
             if resp.clicked() {
@@ -81,11 +97,13 @@ impl App {
             return;
         }
         let tank = self.store.tank().clone();
-        let cur = tank.latest(key);
+        let date = self.current_date();
+        let cur = tank.value_on(key, &date);
 
-        if self.edit_key != key {
-            self.edit_key = key.to_string();
-            self.edit_val = cur.unwrap_or(0.0);
+        let ekey = format!("{}@{}", key, date);
+        if self.edit_key != ekey {
+            self.edit_key = ekey.clone();
+            self.edit_val = cur.unwrap_or_else(|| ((d.lo + d.hi) / 2.0).clamp(d.hard_lo, d.hard_hi));
             self.edit_text = d.fmt(self.edit_val);
         }
 
@@ -162,7 +180,8 @@ impl App {
         info_card(ui, d.low_fix, if too_low { BLUE() } else { DIM() });
 
         // 记录
-        section(ui, "记录今天的数值", None);
+        let rec_title = if self.view_date.is_some() { format!("记录 {} 的数值", fmt_date_cn(&date)) } else { "记录今天的数值".to_string() };
+        section(ui, &rec_title, None);
         let mut val = self.edit_val;
         let (changed, tapped) = slider_row(
             ui, "数值", &mut val, d.hard_lo, d.hard_hi, d.step(), st.color(),
@@ -175,9 +194,10 @@ impl App {
             self.ask(crate::app::Target::Param(key), &format!("{}（{}）", d.name, d.unit), &init, true);
         }
         ui.add_space(10.0);
-        let save = button(ui, "保存到今天的记录", CYAN(), 44.0);
+        let save_label = if self.view_date.is_some() { format!("保存到 {}", fmt_date_cn(&date)) } else { "保存到今天的记录".to_string() };
+        let save = button(ui, &save_label, CYAN(), 44.0);
         if save {
-            self.record(key, self.edit_val);
+            self.record_at(key, date.clone(), self.edit_val);
         }
         ui.add_space(8.0);
         if d.dose != crate::params::Dose::None {
@@ -189,6 +209,29 @@ impl App {
                 self.calc.vol = format!("{:.0}", tank.volume);
                 self.go(ui.ctx(), View::Calc);
             }
+        }
+    }
+
+    pub fn current_date(&self) -> String {
+        self.view_date.clone().unwrap_or_else(today)
+    }
+
+    /// 写到指定日期
+    pub fn record_at(&mut self, key: &str, date: String, v: f32) {
+        let t = self.store.tank_mut();
+        if let Some(en) = t.logs.iter_mut().find(|e| e.date == date) {
+            if let Some(e) = en.vals.iter_mut().find(|(k, _)| k == key) {
+                e.1 = v;
+            } else {
+                en.vals.push((key.to_string(), v));
+            }
+        } else {
+            t.logs.push(LogEntry {
+                date: date.clone(),
+                vals: vec![(key.to_string(), v)],
+                note: String::new(),
+            });
+            t.logs.sort_by(|a, b| a.date.cmp(&b.date));
         }
     }
 
@@ -250,7 +293,7 @@ fn draw_param_row(ui: &mut Ui, r: Rect, hover: bool, d: &ParamDef, v: Option<f32
         color: st.color(),
     };
     let animv = ui.ctx().animate_value_with_time(egui::Id::new(("row", d.key)), spec.value, 0.4);
-    let bar_rect = Rect::from_min_size(Pos2::new(r.left() + 6.0, r.top() + 46.0), Vec2::new(r.width() - 12.0, 18.0));
+    let bar_rect = Rect::from_min_size(Pos2::new(r.left() + 6.0, r.top() + 50.0), Vec2::new(r.width() - 84.0, 16.0));
     let mut child = ui.child_ui(bar_rect, egui::Layout::top_down(egui::Align::LEFT));
     draw_bar(&mut child, &spec, animv, 14.0);
 }
