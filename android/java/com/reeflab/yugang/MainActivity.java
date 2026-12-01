@@ -12,6 +12,11 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.content.Intent;
+import android.net.Uri;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -119,7 +124,71 @@ public class MainActivity extends NativeActivity {
         });
     }
 
+    // ---- 系统文件选择器（导出/导入）----
+    private static final int REQ_SAVE = 1001;
+    private static final int REQ_OPEN = 1002;
+    private static String pendingJson = null;
+
+    public static void saveJson(final String json) {
+        final MainActivity a = inst;
+        if (a == null) return;
+        pendingJson = json;
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("application/json");
+                    i.putExtra(Intent.EXTRA_TITLE, "reef-backup.json");
+                    a.startActivityForResult(i, REQ_SAVE);
+                } catch (Throwable t) { }
+            }
+        });
+    }
+
+    public static void openJson() {
+        final MainActivity a = inst;
+        if (a == null) return;
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    a.startActivityForResult(i, REQ_OPEN);
+                } catch (Throwable t) { }
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+        try {
+            if (req == REQ_SAVE) {
+                OutputStream os = getContentResolver().openOutputStream(uri);
+                os.write(pendingJson.getBytes("UTF-8"));
+                os.flush();
+                os.close();
+                pendingJson = null;
+            } else if (req == REQ_OPEN) {
+                InputStream is = getContentResolver().openInputStream(uri);
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = is.read(b)) > 0) bo.write(b, 0, n);
+                is.close();
+                nativeImport(bo.toString("UTF-8"));
+            }
+        } catch (Throwable t) { }
+    }
+
     private native void nativeBack();
+
+    private static native void nativeImport(String json);
 
     private static native void nativeTextResult(int id, String text);
 }

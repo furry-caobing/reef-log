@@ -207,8 +207,12 @@ pub fn install(ctx: &egui::Context) {
     fonts.font_data.insert("consb".to_owned(), egui::FontData::from_static(FONT_NUM_B));
     fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "cjk".to_owned());
     fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "cons".to_owned());
+    fonts.families.entry(FontFamily::Monospace).or_default().push("cjk".to_owned());
+    // 数字字体缺中文字形，补上 CJK 作为回退，避免中文/单位显示成问号
     fonts.families.entry(FontFamily::Name("num".into())).or_default().push("cons".to_owned());
+    fonts.families.entry(FontFamily::Name("num".into())).or_default().push("cjk".to_owned());
     fonts.families.entry(FontFamily::Name("numb".into())).or_default().push("consb".to_owned());
+    fonts.families.entry(FontFamily::Name("numb".into())).or_default().push("cjk".to_owned());
     ctx.set_fonts(fonts);
 }
 

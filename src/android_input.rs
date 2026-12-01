@@ -62,6 +62,45 @@ mod imp {
         })
     }
 
+    fn with_class(f: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JClass) -> jni::errors::Result<()>) {
+        let raw = unsafe { jni::JavaVM::from_raw(ndk_context::android_context().vm().cast()) };
+        let vm_box: &'static jni::JavaVM = Box::leak(Box::new(match raw {
+            Ok(v) => v,
+            Err(_) => return,
+        }));
+        if let Ok(mut env) = vm_box.attach_current_thread() {
+            let _ = (|| -> jni::errors::Result<()> {
+                let ctx = ndk_context::android_context();
+                let act = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
+                let loader = env.call_method(&act, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+                let name = env.new_string("com.reeflab.yugang.MainActivity")?;
+                let cls = env.call_method(
+                    &loader,
+                    "loadClass",
+                    "(Ljava/lang/String;)Ljava/lang/Class;",
+                    &[jni::objects::JValue::Object(&name)],
+                )?.l()?;
+                let cls = jni::objects::JClass::from(cls);
+                f(&mut env, &cls)
+            })();
+        }
+    }
+
+    pub fn save_json(json: &str) {
+        with_class(|env, cls| {
+            let s = env.new_string(json)?;
+            env.call_static_method(cls, "saveJson", "(Ljava/lang/String;)V", &[jni::objects::JValue::Object(&s)])?;
+            Ok(())
+        });
+    }
+
+    pub fn open_json() {
+        with_class(|env, cls| {
+            env.call_static_method(cls, "openJson", "()V", &[])?;
+            Ok(())
+        });
+    }
+
     pub fn push_result(id: i32, text: String) {
         if let Ok(mut v) = RESULT.lock() {
             v.push((id, text));
@@ -77,6 +116,8 @@ mod imp {
     pub fn take_result() -> Option<(i32, String)> {
         None
     }
+    pub fn save_json(_j: &str) {}
+    pub fn open_json() {}
     pub fn push_result(_i: i32, _s: String) {}
 }
 

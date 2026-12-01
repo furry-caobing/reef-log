@@ -118,6 +118,9 @@ pub struct App {
     pub back_dir: bool,
     pub prev: Option<(Tab, View)>,
     pub pending: Option<(i32, Target)>,
+    pub last_saved: String,
+    pub last_write: f64,
+    pub data_msg: String,
 }
 
 impl App {
@@ -127,7 +130,8 @@ impl App {
         {
             let _ = crate::CTX.set(cc.egui_ctx.clone());
         }
-        let store = Store::load(cc.storage);
+        let store = Store::load_file().unwrap_or_else(|| Store::load(cc.storage));
+        let store_snapshot = serde_json::to_string(&store).unwrap_or_default();
         let t = store.tank().phase();
         let mut app = App {
             store,
@@ -172,6 +176,9 @@ impl App {
             back_dir: false,
             prev: None,
             pending: None,
+            last_saved: store_snapshot.clone(),
+            last_write: 0.0,
+            data_msg: String::new(),
         }
         .with_phase(t);
 
@@ -301,6 +308,16 @@ impl App {
     // ---------------------------------------------------------------
     pub fn ui(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_input();
+        {
+            let j = serde_json::to_string(&self.store).unwrap_or_default();
+            let now = ctx.input(|i| i.time);
+            let closing = ctx.input(|i| i.viewport().close_requested());
+            if j != self.last_saved && (now - self.last_write > 0.35 || closing) {
+                self.last_saved = j;
+                self.last_write = now;
+                self.store.save_file();
+            }
+        }
         if ctx.input(|i| i.viewport().close_requested()) {
             if !self.hist.is_empty() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -313,7 +330,8 @@ impl App {
             if !self.hist.is_empty() {
                 self.back(ctx);
             }
-        }
+        }
+
         if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. }))) {
             self.back(ctx);
         }
@@ -326,7 +344,8 @@ impl App {
             self.last_theme = sig;
             self.last_dark = pal.dark;
             crate::theme::apply_style(ctx);
-        }
+        }
+
         crate::theme::set_cw(ctx.available_rect().width() - 30.0);
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(BG0()))
@@ -412,6 +431,18 @@ impl App {
                 }
 
             });
+        if let Ok(mut q) = crate::IMPORT_QUEUE.lock() {
+            if let Some(j) = q.pop() {
+                match serde_json::from_str::<Store>(&j) {
+                    Ok(s) => {
+                        self.store = s;
+                        self.store.save_file();
+                        self.data_msg = "已从文件恢复".into();
+                    }
+                    Err(e) => self.data_msg = format!("文件格式不对：{}", e),
+                }
+            }
+        }
         if let Some(l) = crate::calc::take_tap() {
             let init = crate::calc::field_of(&self.calc, &l);
             self.ask(Target::CalcField(l.clone()), &l, &init, true);
@@ -943,10 +974,29 @@ impl App {
         }
         ui.add_space(8.0);
 
+        section(ui, "数据备份", None);
+        if ghost(ui, "导出备份（选择保存位置）", CYAN(), 42.0) {
+            match serde_json::to_string_pretty(&self.store) {
+                Ok(j) => {
+                    crate::android_input::save_json(&j);
+                    self.data_msg = "已打开保存窗口，选个位置存下来即可".into();
+                }
+                Err(e) => self.data_msg = format!("导出失败：{}", e),
+            }
+        }
+        ui.add_space(6.0);
+        if ghost(ui, "从文件恢复（覆盖当前数据）", AMBER(), 42.0) {
+            crate::android_input::open_json();
+            self.data_msg = "已打开文件选择器".into();
+        }
+        ui.add_space(6.0);
+        if !self.data_msg.is_empty() {
+            note_line(ui, &self.data_msg);
+        }
         section(ui, "关于", None);
         let (rect, _) = shell(ui, 96.0, Sense::hover(), CARD(), LINE(), 14.0);
         let p = ui.painter().clone();
-        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, "礁石日志 v1.0.0", txt(11.5), TEXT());
+        p.text(Pos2::new(rect.left() + 14.0, rect.top() + 20.0), Align2::LEFT_CENTER, if Store::file_path().exists() { "礁石日志 v1.1.1 · 已保存" } else { "礁石日志 v1.1.1 · 未写入" }, txt(11.5), TEXT());
         let body = "为 60×45×45 JB 充水层厚沙缸定制。参数范围、阶段光照、生物图鉴与疾病处理均内置，数据只存在本机。";
         let g = wrap(&p, body, txt(10.0), MUTED(), rect.width() - 28.0);
         p.galley(Pos2::new(rect.left() + 14.0, rect.top() + 36.0), g, MUTED());

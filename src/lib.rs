@@ -42,6 +42,18 @@ impl eframe::App for App {
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub extern "C" fn android_main(app: android_activity::AndroidApp) {
+    let mut data_ok = false;
+    if let Some(p) = app.internal_data_path() {
+        data_ok = DATA_DIR.set(p).is_ok() || DATA_DIR.get().is_some();
+    }
+    if let Some(p) = app.external_data_path() {
+        let _ = EXPORT_DIR.set(p);
+    }
+    if !data_ok {
+        if let Some(p) = app.external_data_path() {
+            let _ = DATA_DIR.set(p);
+        }
+    }
     use winit::platform::android::EventLoopBuilderExtAndroid;
     let mut options = eframe::NativeOptions::default();
     options.event_loop_builder = Some(Box::new(move |builder| {
@@ -83,3 +95,32 @@ pub extern "system" fn Java_com_reeflab_yugang_MainActivity_nativeTextResult(
         c.request_repaint();
     }
 }
+fn ensure_data_dir() {
+    if DATA_DIR.get().is_some() {
+        return;
+    }
+
+    let _ = DATA_DIR.set(std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")));
+}
+
+pub static DATA_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub static IMPORT_QUEUE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_com_reeflab_yugang_MainActivity_nativeImport(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    text: jni::objects::JString,
+) {
+    let s: String = env.get_string(&text).map(|j| j.into()).unwrap_or_default();
+    if let Ok(mut q) = IMPORT_QUEUE.lock() {
+        q.push(s);
+    }
+    if let Some(c) = CTX.get() {
+        c.request_repaint();
+    }
+}
+
+pub static EXPORT_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();

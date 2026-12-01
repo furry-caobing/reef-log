@@ -245,7 +245,7 @@ pub fn input_row(ui: &mut Ui, label: &str, val: &mut String, hint: &str, numeric
             if numeric { num(15.0) } else { txt(12.5) },
             if val.is_empty() { MUTED() } else { TEXT() },
         );
-        p.text(Pos2::new(rect.right() - 14.0, rect.center().y), Align2::RIGHT_CENTER, "✎", txt(13.0), MUTED());
+        p.text(Pos2::new(rect.right() - 14.0, rect.center().y), Align2::RIGHT_CENTER, "输入", txt(9.5), MUTED());
         ui.add_space(6.0);
         resp.clicked()
     }

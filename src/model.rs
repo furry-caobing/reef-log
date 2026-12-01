@@ -32,6 +32,79 @@ impl Store {
             .and_then(|j| serde_json::from_str::<Store>(&j).ok())
             .unwrap_or_default()
     }
+    /// 候选落盘路径，逐个尝试，第一个能写成功并回读一致的留下
+    fn candidates() -> Vec<std::path::PathBuf> {
+        let mut v: Vec<std::path::PathBuf> = Vec::new();
+        if let Some(d) = crate::DATA_DIR.get() {
+            v.push(d.join("reef.json"));
+            v.push(d.join("files").join("reef.json"));
+        }
+        v.push(std::path::PathBuf::from("reef.json"));
+        if let Ok(h) = std::env::var("HOME") {
+            v.push(std::path::PathBuf::from(h).join("reef.json"));
+        }
+        v
+    }
+
+    pub fn file_path() -> std::path::PathBuf {
+        Self::candidates()
+            .into_iter()
+            .find(|p| p.exists())
+            .unwrap_or_else(|| crate::DATA_DIR.get().map(|d| d.join("reef.json")).unwrap_or_else(|| std::path::PathBuf::from("reef.json")))
+    }
+
+    pub fn load_file() -> Option<Self> {
+        for p in Self::candidates() {
+            if let Ok(s) = std::fs::read_to_string(&p) {
+                if let Ok(v) = serde_json::from_str::<Store>(&s) {
+                    return Some(v);
+                }
+            }
+        }
+        None
+    }
+
+    pub fn save_file(&self) {
+        let j = match serde_json::to_string(self) {
+            Ok(j) => j,
+            Err(_) => return,
+        };
+        for p in Self::candidates() {
+            if let Some(d) = p.parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+            if std::fs::write(&p, &j).is_ok() {
+                if std::fs::read_to_string(&p).map(|s| s == j).unwrap_or(false) {
+                    return;
+                }
+            }
+        }
+    }
+
+    pub fn backup_dir() -> std::path::PathBuf {
+        match crate::EXPORT_DIR.get() {
+            Some(d) => d.clone(),
+            None => crate::DATA_DIR.get().cloned().unwrap_or_else(|| std::path::PathBuf::from(".")),
+        }
+    }
+
+    /// 导出，返回写到的路径（失败返回错误文字）
+    pub fn export_file(&self) -> Result<std::path::PathBuf, String> {
+        let dir = Self::backup_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let p = dir.join("reef-backup.json");
+        let j = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::write(&p, j).map_err(|e| e.to_string())?;
+        Ok(p)
+    }
+
+    /// 从备份目录读 reef-backup.json
+    pub fn import_file() -> Result<Store, String> {
+        let p = Self::backup_dir().join("reef-backup.json");
+        let s = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        serde_json::from_str::<Store>(&s).map_err(|e| e.to_string())
+    }
+
     pub fn save(&self, storage: &mut dyn eframe::Storage) {
         if let Ok(j) = serde_json::to_string(self) {
             storage.set_string(STORAGE_KEY, j);
